@@ -1,0 +1,17 @@
+{
+  "identifier": "main",
+  "description": "Bundled main window only; no filesystem, shell or network plugins",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "allow-execute",
+    "window-state:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-close",
+    "core:window:allow-minimize",
+    "core:window:allow-is-fullscreen",
+    "core:window:allow-set-fullscreen"
+  ]
+}
