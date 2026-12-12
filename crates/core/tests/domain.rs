@@ -575,6 +575,112 @@ fn daily_brief_omits_unchanged_nonurgent_records() {
             .is_empty()
     );
 }
+
+#[test]
+fn daily_brief_uses_the_latest_snapshot_in_absolute_time() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    req(&mut store, "import", json!({
+        "records":[{"id":"task","kind":"task","name":"Task","revision":1}],
+        "reviews":[
+            {"id":"later","workspace":"default","period":"daily","created_at":"2000-01-01T23:00:00.000000002Z","observed_revisions":{"task":1}},
+            {"id":"earlier","workspace":"default","period":"daily","created_at":"2000-01-02T01:00:00.000000001+02:00","observed_revisions":{"task":0}}
+        ]
+    })).unwrap();
+    let history = req(&mut store, "reviews", json!({"period":"daily"})).unwrap();
+    assert_eq!(history[0]["id"], "later");
+    let briefing = req(
+        &mut store,
+        "review",
+        json!({"period":"daily","workspace":"default"}),
+    )
+    .unwrap();
+    assert_eq!(briefing["items"], json!([]));
+    assert_eq!(briefing["observed_revisions"]["task"], 1);
+}
+
+#[test]
+fn dashboard_and_review_normalize_legacy_date_spellings_for_ordering() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    req(
+        &mut store,
+        "mutate",
+        json!({"record":{"kind":"person","name":"February first",
+        "fields":{"follow_up":"2001-2-3","due_date":"2001-11-01","next_action":"Follow up"}}}),
+    )
+    .unwrap();
+    req(
+        &mut store,
+        "mutate",
+        json!({"record":{"kind":"person","name":"March second",
+        "fields":{"follow_up":"2001-03-01"}}}),
+    )
+    .unwrap();
+    req(
+        &mut store,
+        "mutate",
+        json!({"record":{"kind":"person","name":"Future deadline",
+        "fields":{"follow_up":"+10000-01-01"}}}),
+    )
+    .unwrap();
+    let dashboard = req(&mut store, "dashboard", json!({"workspace":"default"})).unwrap();
+    assert_eq!(dashboard["attention"].as_array().unwrap().len(), 2);
+    assert_eq!(dashboard["attention"][0]["name"], "February first");
+    assert_eq!(dashboard["attention"][0]["fields"]["follow_up"], "2001-2-3");
+    let review = req(&mut store, "review", json!({"period":"daily"})).unwrap();
+    assert_eq!(review["items"][0]["due"], "2001-02-03");
+    assert_eq!(review["items"][0]["next_action"], "Follow up");
+}
+
+#[test]
+fn history_summary_omits_snapshots_and_detail_is_scoped() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    let record = create(&mut store, "person", "History fixture");
+    let other = create(&mut store, "person", "Other");
+    let summary = req(
+        &mut store,
+        "history",
+        json!({"id":record.id,"operation":"record","summary":true}),
+    )
+    .unwrap();
+    let entry = &summary[0];
+    assert!(entry.get("before").is_none());
+    assert_eq!(entry["after"], json!({"revision":1}));
+    assert!(entry["timestamp"].is_string());
+    let seq = entry["seq"].as_i64().unwrap();
+    let detail = req(
+        &mut store,
+        "history",
+        json!({"id":record.id,"operation":"record","seq":seq}),
+    )
+    .unwrap();
+    assert_eq!(
+        detail,
+        req(
+            &mut store,
+            "history",
+            json!({"id":record.id,"operation":"record"})
+        )
+        .unwrap()
+    );
+    assert_eq!(detail[0]["after"]["name"], "History fixture");
+    for (id, operation) in [(&other.id, "record"), (&record.id, "edge")] {
+        assert!(matches!(
+            req(
+                &mut store,
+                "history",
+                json!({"id":id,"operation":operation,"seq":seq})
+            ),
+            Err(Error::NotFound)
+        ));
+    }
+    assert!(matches!(
+        req(&mut store, "history", json!({"id":record.id,"seq":0})),
+        Err(Error::Invalid(_))
+    ));
+}
 #[test]
 fn dashboard_and_review_use_the_same_earliest_nonempty_deadline() {
     let dir = tempfile::tempdir().unwrap();

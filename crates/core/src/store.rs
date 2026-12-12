@@ -38,6 +38,32 @@ impl Store {
         let conn = Connection::open(&path)?;
         conn.busy_timeout(Duration::from_secs(5))?;
         conn.set_db_config(rusqlite::config::DbConfig::SQLITE_DBCONFIG_DEFENSIVE, true)?;
+        let scalar_flags = rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC
+            | rusqlite::functions::FunctionFlags::SQLITE_DIRECTONLY;
+        conn.create_scalar_function("digidex_date", 1, scalar_flags, |context| {
+            Ok(context
+                .get_raw(0)
+                .as_str()
+                .ok()
+                .and_then(|text| chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d").ok())
+                .map(|date| chrono::Datelike::num_days_from_ce(&date)))
+        })?;
+        conn.create_scalar_function("digidex_review_time", 1, scalar_flags, |context| {
+            Ok(context
+                .get_raw(0)
+                .as_str()
+                .ok()
+                .and_then(|text| chrono::DateTime::parse_from_rfc3339(text).ok())
+                .map(|date| {
+                    // SQLite compares BLOBs bytewise. Flip the sign bit so
+                    // pre-epoch seconds sort before post-epoch seconds.
+                    let seconds = date.timestamp() as u64 ^ (1 << 63);
+                    let mut key = Vec::with_capacity(12);
+                    key.extend_from_slice(&seconds.to_be_bytes());
+                    key.extend_from_slice(&date.timestamp_subsec_nanos().to_be_bytes());
+                    key
+                }))
+        })?;
         let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         if version > 2 {
             return Err(Error::Invalid("Database requires a newer Digidex".into()));

@@ -1,15 +1,16 @@
 use crate::*;
+use chrono::Datelike;
 use rusqlite::{params, OptionalExtension};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
-// Empty date fields are common in edited dossiers. The sentinel sorts after ISO dates.
+// Compare parsed calendar days; i32::MAX sorts after every valid day.
 const RECORD_DEADLINE: &str = "nullif(min(
-    coalesce(nullif(json_extract(data,'$.fields.due_date'),''),'~'),
-    coalesce(nullif(json_extract(data,'$.fields.follow_up'),''),'~'),
-    coalesce(nullif(json_extract(data,'$.fields.review_date'),''),'~'),
-    coalesce(nullif(json_extract(data,'$.fields.maintenance_review'),''),'~')
-),'~')";
+    coalesce(digidex_date(json_extract(data,'$.fields.due_date')),2147483647),
+    coalesce(digidex_date(json_extract(data,'$.fields.follow_up')),2147483647),
+    coalesce(digidex_date(json_extract(data,'$.fields.review_date')),2147483647),
+    coalesce(digidex_date(json_extract(data,'$.fields.maintenance_review')),2147483647)
+),2147483647)";
 fn string<'a>(v: &'a Value, k: &str) -> &'a str {
     v.get(k).and_then(Value::as_str).unwrap_or("")
 }
@@ -125,7 +126,7 @@ impl Store {
    "edges"=>Ok(serde_json::to_value(self.edges(string(a,"id"),number(a,"limit",500))?)?),
    "graph"=>self.graph_filtered(string(a,"id"),a.get("target").and_then(Value::as_str),number(a,"depth",2),a.get("verified").and_then(Value::as_bool).unwrap_or(false),string(a,"exclude"),&serde_json::from_value(a.get("filter").cloned().unwrap_or(json!({})))?),
    "mutate"=>{let m:Mutation=serde_json::from_value(a.clone())?;if principal.role==Role::Editor {let r=m.record.as_ref().ok_or(Error::Forbidden)?;if !principal.records.contains(&r.id){return Err(Error::Forbidden);}let old=self.get(&r.id)?;if m.expected_revision!=Some(old.revision){return Err(Error::Conflict);}let old=serde_json::to_value(old)?;let new=serde_json::to_value(r)?;for(k,v)in new.as_object().unwrap(){if old.get(k)!=Some(v)&&!principal.fields.contains(k){return Err(Error::Forbidden);}}}self.mutate(m,req.dry_run,&format!("{:?}",principal.role))},
-   "history"=>self.read_history(string(a,"id"),string(a,"operation")),
+   "history"=>self.read_history(a),
    "propose"=>self.propose(serde_json::from_value(a.clone())?,req.dry_run),
    "proposals"=>{
        let sql = if a.get("summary")==Some(&Value::Bool(true)) {
@@ -147,7 +148,7 @@ impl Store {
    "duplicates"=>self.json_rows("SELECT json_object('name',name,'kind',kind,'count',count(*),'ids',group_concat(id)) FROM records WHERE ?1='' OR workspace=?1 GROUP BY lower(trim(name)),kind,workspace HAVING count(*)>1",string(a,"workspace")),
    "rank"=>{let mut stmt=self.conn.prepare("SELECT data FROM records WHERE kind='opportunity' AND (?1='' OR workspace=?1)")?;let records:Result<Vec<Record>>=stmt.query_map([string(a,"workspace")],|r|r.get::<_,String>(0))?.map(|r|Ok(serde_json::from_str(&r?)?)).collect();let mut items:Vec<Value>=records?.iter().map(|r|json!({"record":r,"strategic":score(r,"strategic_scores"),"commercial":score(r,"commercial_scores")})).collect();items.sort_by(|a,b|b["strategic"]["value"].as_f64().unwrap_or(0.).total_cmp(&a["strategic"]["value"].as_f64().unwrap_or(0.)));Ok(json!(items))},
    "review"=>self.review(string(a,"period"),string(a,"workspace"),req.dry_run),
-   "reviews"=>self.json_rows("SELECT data FROM reviews WHERE ?1='' OR period=?1 ORDER BY created_at DESC LIMIT 100",string(a,"period")),
+   "reviews"=>self.json_rows("SELECT data FROM reviews WHERE ?1='' OR period=?1 ORDER BY digidex_review_time(created_at) DESC,rowid DESC LIMIT 100",string(a,"period")),
    "ingest"=>self.ingest(a,req.dry_run),
    "export"=>self.export(),
    "import"=>self.import(a,req.dry_run),
@@ -206,20 +207,48 @@ impl Store {
         })();
         crate::store::finish_write(transaction, result, dry)
     }
-    fn read_history(&self, id: &str, operation: &str) -> Result<Value> {
+    fn read_history(&self, args: &Value) -> Result<Value> {
+        let id = string(args, "id");
+        let operation = string(args, "operation");
         if !matches!(operation, "" | "record" | "edge") {
             return Err(Error::Invalid(
                 "History operation must be record or edge".into(),
             ));
         }
-        let mut statement = self.conn.prepare_cached(
-            "SELECT json_object('seq',seq,'operation',operation,'before',json(before_json),'after',json(after_json),'actor',actor,'timestamp',timestamp)
-             FROM history WHERE entity_id=?1 AND (?2='' OR operation=?2)
-             ORDER BY seq DESC LIMIT 200",
-        )?;
+        const FULL: &str = "json_object('seq',seq,'operation',operation,'before',json(before_json),
+             'after',json(after_json),'actor',actor,'timestamp',timestamp)";
+        const SUMMARY: &str = "json_object('seq',seq,'operation',operation,
+             'after',json_object('revision',json_extract(after_json,'$.revision')),
+             'actor',actor,'timestamp',timestamp)";
+        if let Some(seq) = args.get("seq") {
+            let seq = seq.as_i64().filter(|value| *value > 0).ok_or_else(|| {
+                Error::Invalid("History sequence must be a positive integer".into())
+            })?;
+            let sql = format!(
+                "SELECT {FULL} FROM history
+                WHERE seq=?3 AND entity_id=?1 AND (?2='' OR operation=?2)"
+            );
+            let event: String = self
+                .conn
+                .prepare_cached(&sql)?
+                .query_row(params![id, operation, seq], |row| row.get(0))
+                .optional()?
+                .ok_or(Error::NotFound)?;
+            return Ok(Value::Array(vec![serde_json::from_str(&event)?]));
+        }
+        let projection = if args["summary"] == true {
+            SUMMARY
+        } else {
+            FULL
+        };
+        let sql = format!(
+            "SELECT {projection} FROM history
+            WHERE entity_id=?1 AND (?2='' OR operation=?2) ORDER BY seq DESC LIMIT 200"
+        );
+        let mut statement = self.conn.prepare_cached(&sql)?;
         let rows = statement.query_map(params![id, operation], |row| row.get::<_, String>(0))?;
         let events: Result<Vec<Value>> = rows.map(|row| Ok(serde_json::from_str(&row?)?)).collect();
-        Ok(json!(events?))
+        Ok(Value::Array(events?))
     }
 
     fn json_rows(&self, sql: &str, arg: &str) -> Result<Value> {
@@ -467,7 +496,7 @@ impl Store {
 
     fn dashboard(&self, workspace: &str) -> Result<Value> {
         let transaction = self.conn.unchecked_transaction()?;
-        let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+        let today = chrono::Utc::now().date_naive().num_days_from_ce();
         let mut counts = serde_json::Map::new();
         let mut statement = self
             .conn
@@ -511,10 +540,13 @@ impl Store {
         let result = (|| {
             let timestamp = chrono::Utc::now();
             let created_at = timestamp.to_rfc3339();
-            let today = timestamp.format("%Y-%m-%d").to_string();
+            let today = timestamp.date_naive().num_days_from_ce();
             let sql = format!(
-                "SELECT data,deadline FROM (
-                     SELECT data,kind,name,id,{RECORD_DEADLINE} AS deadline
+                "SELECT id,name,kind,revision,status,deadline,next_action FROM (
+                     SELECT id,name,kind,revision,
+                            coalesce(json_extract(data,'$.status'),'active') AS status,
+                            data -> '$.fields.next_action' AS next_action,
+                            {RECORD_DEADLINE} AS deadline
                      FROM records WHERE (?1='' OR workspace=?1)
                  ) WHERE kind IN ('task','opportunity','risk','signal','move','integration')
                      OR deadline<=?2
@@ -522,14 +554,27 @@ impl Store {
             );
             let mut statement = self.conn.prepare(&sql)?;
             let rows = statement.query_map(params![workspace, today], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, i64>(3)?,
+                    row.get::<_, String>(4)?,
+                    row.get::<_, Option<i32>>(5)?,
+                    row.get::<_, Option<String>>(6)?,
+                ))
             })?;
             let previous: Option<String> = if period == "daily" {
-                self.conn.query_row(
-                    "SELECT data FROM reviews WHERE period='daily' AND json_extract(data,'$.workspace')=?
-                     ORDER BY created_at DESC,rowid DESC LIMIT 1",
-                    [workspace], |row| row.get(0)
-                ).optional()?
+                self.conn
+                    .query_row(
+                        "SELECT data -> '$.observed_revisions'
+                     FROM reviews WHERE period='daily' AND json_extract(data,'$.workspace')=?
+                     ORDER BY digidex_review_time(created_at) DESC,rowid DESC LIMIT 1",
+                        [workspace],
+                        |row| row.get::<_, Option<String>>(0),
+                    )
+                    .optional()?
+                    .flatten()
             } else {
                 None
             };
@@ -540,31 +585,33 @@ impl Store {
             let mut observed_revisions = std::collections::BTreeMap::new();
             let mut items = Vec::new();
             for row in rows {
-                let (data, deadline) = row?;
-                let record: Record = serde_json::from_str(&data)?;
-                let due = deadline
-                    .as_deref()
-                    .is_some_and(|date| date <= today.as_str());
-                let urgent = !matches!(record.status.as_str(), "completed" | "archived")
-                    && (due || record.status == "blocked");
-                let unchanged = previous["observed_revisions"][&record.id] == record.revision;
+                let (id, name, kind, revision, status, deadline, next_action) = row?;
+                let due = deadline.is_some_and(|date| date <= today);
+                let closed = matches!(status.as_str(), "completed" | "archived");
+                let urgent = !closed && (due || status == "blocked");
+                let unchanged = previous[&id] == revision;
                 if period == "weekly" || urgent || !unchanged {
                     let reason = if due && urgent {
                         "Due or requires revalidation"
-                    } else if record.status == "blocked" {
+                    } else if status == "blocked" {
                         "Blocked"
-                    } else if matches!(record.status.as_str(), "completed" | "archived") {
+                    } else if closed {
                         "Closed strategic record"
                     } else {
                         "Active strategic record"
                     };
+                    let next_action: Option<Value> = next_action
+                        .as_deref()
+                        .map(serde_json::from_str)
+                        .transpose()?;
+                    let date = deadline.and_then(chrono::NaiveDate::from_num_days_from_ce_opt);
                     items.push(json!({
-                        "id":record.id,"name":record.name,"kind":record.kind,"status":record.status,
-                        "due":deadline,"reason":reason,"next_action":record.fields.get("next_action"),
-                        "revision":record.revision
+                        "id":id,"name":name,"kind":kind,"status":status,
+                        "due":date,"reason":reason,"next_action":next_action,
+                        "revision":revision
                     }));
                 }
-                observed_revisions.insert(record.id, record.revision);
+                observed_revisions.insert(id, revision);
             }
             let id = uuid::Uuid::new_v4().to_string();
             let review = json!({"id":id,"created_at":created_at,"period":period,"workspace":workspace,"items":items,"observed_revisions":observed_revisions,"bounded":false});

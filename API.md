@@ -32,7 +32,12 @@ Graph responses keep stored connection IDs and assign unique display IDs to deri
 references. Treat derived IDs as opaque, especially for imported dossiers with
 punctuation in their IDs. Use the `edges` action to obtain editable connection IDs. The `history`
 action accepts an optional `operation` filter of `record` or `edge` for imported
-datasets where a dossier and connection share the same ID.
+datasets where a dossier and connection share the same ID. By default it returns
+up to 200 complete events for the entity. Pass `summary:true` to retrieve the
+sequence, operation, actor, timestamp and resulting revision without the
+snapshots. Pass a positive integer `seq` with the same entity ID and operation
+to retrieve one complete event in an array. A sequence outside that scope
+returns `not_found`.
 
 Authentication, Origin and transfer-encoding restrictions are checked before reading or allocating a request body. Shortest-path responses include every returned edge endpoint. The per-node limits admit up to 1,000 matching stored connections and 1,000 matching derived references. `truncated:true` reports either limit or the 500-node bound. A missing path in a truncated graph is inconclusive.
 
