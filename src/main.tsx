@@ -77,6 +77,42 @@ type Review = {
     due: string | null;
   }[];
 };
+type HistorySummary = { seq: number };
+
+function HistoryEntry({ recordId, event }: { recordId: string; event: HistorySummary }) {
+  const [expanded, setExpanded] = useState(false);
+  const [detail, setDetail] = useState<unknown>();
+  const [error, setError] = useState("");
+  const [request] = useState(latestRequest);
+  useEffect(() => {
+    if (!expanded) return;
+    void request.run(async () => {
+      const [entry] = await command<unknown[]>("history", {
+        id: recordId, operation: "record", seq: event.seq,
+      });
+      return entry;
+    }, setDetail, (failure) => setError(String(failure)));
+    return () => request.invalidate();
+  }, [expanded, recordId, event.seq, request]);
+  return (
+    <details onToggle={(change) => {
+      const open = change.currentTarget.open;
+      if (!open) {
+        request.invalidate();
+        setDetail(undefined);
+        setError("");
+      }
+      setExpanded(open);
+    }}>
+      <summary><IconChevronRight className="disclosure-icon" size={16} />{historyLabel(event)}</summary>
+      {expanded && (error
+        ? <p role="alert">{error}</p>
+        : detail !== undefined
+          ? <pre>{JSON.stringify(detail, null, 2)}</pre>
+          : <p role="status">Loading history event…</p>)}
+    </details>
+  );
+}
 type ImportDraft = { text: string; name: string } & (
   { format: "json"; data: object } | { format: "csv" | "text" }
 );
@@ -153,7 +189,7 @@ function App() {
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<{ record: RecordData; activity?: "edit" | "log" }>();
   const [edges, setEdges] = useState<Edge[]>([]);
-  const [history, setHistory] = useState<unknown[]>([]);
+  const [history, setHistory] = useState<{ recordId: string; events: HistorySummary[] }>();
   const [proposals, setProposals] = useState<ProposalSummary[]>([]);
   const [review, setReview] = useState<Review | null>(null);
   const [error, setError] = useState("");
@@ -214,7 +250,7 @@ function App() {
     edgeRequest.invalidate();
     historyRequest.invalidate();
     setEdges([]);
-    setHistory([]);
+    setHistory(undefined);
     closeRelationship();
     setSelectedState(record);
   }, [dossierRequest, edgeRequest, historyRequest, closeRelationship]);
@@ -310,18 +346,19 @@ function App() {
     () => command<Edge[]>("edges", {id}), setEdges, fail,
   ), [edgeRequest, fail]);
   useEffect(() => {
-    if (selected) {
-      const id = selected.id;
-      void loadEdges(id);
-      void historyRequest.run(
-        () => command<unknown[]>("history", {id, operation:"record"}), setHistory, fail,
-      );
-    }
-    return () => {
-      edgeRequest.invalidate();
-      historyRequest.invalidate();
-    };
-  }, [selected, loadEdges, edgeRequest, historyRequest, fail]);
+    if (selected) void loadEdges(selected.id);
+    return () => edgeRequest.invalidate();
+  }, [selected, loadEdges, edgeRequest]);
+  useEffect(() => {
+    setHistory(undefined);
+    if (!selected || contextTab !== "Timeline") return;
+    void historyRequest.run(
+      () => command<HistorySummary[]>("history", { id: selected.id, operation: "record", summary: true }),
+      (events) => setHistory({ recordId: selected.id, events }),
+      fail,
+    );
+    return () => historyRequest.invalidate();
+  }, [selected, contextTab, historyRequest, fail]);
   useEffect(() => () => dossierRequest.invalidate(), [workspace, dossierRequest]);
   function navigate(name: string) {
     setSection(name);
@@ -1114,11 +1151,8 @@ function App() {
                   </>
                 ) : (
                   <>
-                    {history.map((h, i) => (
-                      <details key={i}>
-                        <summary><IconChevronRight className="disclosure-icon" size={16} />{historyLabel(h)}</summary>
-                        <pre>{JSON.stringify(h, null, 2)}</pre>
-                      </details>
+                    {selected && history?.recordId === selected.id && history.events.map(event => (
+                      <HistoryEntry key={`${selected.id}:${event.seq}`} recordId={selected.id} event={event} />
                     ))}
                   </>
                 )}

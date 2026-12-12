@@ -638,13 +638,15 @@ same import. Objects without history get an explicit import-origin event.
 | Inspect older reviews | Current generated briefing is shown; no full review-history browser | Shared request `reviews` | `reviews`, `{"period":"weekly"}`; up to 100 snapshots, profile-wide |
 | Preview without storing | No dedicated preview button | Shared `review` with dry-run | Top-level `dry_run:true` |
 | Find duplicate names | Intelligence → Review duplicate names | Shared `duplicates` | `duplicates`, `{"workspace":"kujo"}` |
-| Read history | Dossier → Timeline | Shared `history` | `history`, `{"id":"RECORD_ID"}`; newest 200 events |
+| Read history | Dossier → Timeline | Shared `history` | `history`, `{"id":"RECORD_ID","operation":"record","summary":true}`; newest 200 events |
 
 Briefings are reproducible views of stored records, not AI-generated outside
 research. They cite IDs/revisions and can highlight deadlines, blockers or changes.
 Daily review suppresses unchanged records unless relevant again. Review commands
 store snapshots unless dry-run; there is no review-edit/delete UI. Full export
-preserves older history beyond the 200-event inspection window.
+preserves older history beyond the 200-event inspection window. Expanding a
+Timeline event loads its full snapshots. CLI and API callers can do the same
+by passing its `seq` to `history` alongside the record ID and operation.
 
 The briefing and Command Center use the earliest populated due date, follow-up,
 review date, or maintenance review date. Closed tasks stop recurring as urgent

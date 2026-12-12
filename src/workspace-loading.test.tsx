@@ -37,6 +37,7 @@ it("isolates workspace reads and keeps connection saves scoped to the active dos
     direction: "directed", status: "active", verified: true, confidence: 93,
     evidence: ["evidence"], notes: "Stored connection", revision: 4,
   };
+  let failHistory = true;
   let finishSave!: (value: unknown) => void;
   const saved = new Promise(resolve => { finishSave = resolve; });
   commands.mockImplementation(async (action, args) => {
@@ -51,7 +52,13 @@ it("isolates workspace reads and keeps connection saves scoped to the active dos
         { ...blank("person", workspace), id: "second", name: "Second dossier", revision: 1 },
       ] as never;
     }
-    if (action === "history") throw new Error("History unavailable");
+    if (action === "history") {
+      if (failHistory) throw new Error("History unavailable");
+      const { seq } = args as { seq?: number };
+      return (seq === 7
+        ? [{ seq, after: { revision: 1, notes: "Full snapshot" } }]
+        : [{ seq: 7, after: { revision: 1 } }]) as never;
+    }
     if (action === "edges") return ((args as { id: string }).id === "person" ? [edge] : []) as never;
     if (action === "mutate") return await saved as never;
     if (action === "dossier_conversations") return [] as never;
@@ -82,10 +89,25 @@ it("isolates workspace reads and keeps connection saves scoped to the active dos
       return button!;
     };
     await act(async () => { buttonWith("People loaded").click(); });
-    expect(element.textContent).toContain("History unavailable");
+    expect(commands.mock.calls.some(([action]) => action === "history")).toBe(false);
     expect(element.textContent).toContain("collaborates");
-    expect(commands).toHaveBeenCalledWith("history", {id: "person", operation: "record"});
-    await act(async () => { buttonWith("People loaded").click(); });
+    await act(async () => { buttonWith("Timeline").click(); });
+    expect(element.textContent).toContain("History unavailable");
+    expect(commands).toHaveBeenCalledWith("history", { id: "person", operation: "record", summary: true });
+    await act(async () => { buttonWith("Connections").click(); });
+    failHistory = false;
+    await act(async () => { buttonWith("Timeline").click(); });
+    expect(commands.mock.calls.filter(([action]) => action === "history")).toHaveLength(2);
+    const entry = element.querySelector<HTMLDetailsElement>("details");
+    expect(entry?.querySelector("summary")?.textContent).toContain("Revision 1");
+    expect(element.textContent).not.toContain("Full snapshot");
+    await act(async () => {
+      entry!.open = true;
+      entry!.dispatchEvent(new Event("toggle", { bubbles: true }));
+    });
+    expect(commands).toHaveBeenCalledWith("history", { id: "person", operation: "record", seq: 7 });
+    expect(entry?.textContent).toContain("Full snapshot");
+    await act(async () => { buttonWith("Connections").click(); });
     expect(element.textContent).toContain("collaborates");
     await act(async () => { buttonWith("Edit connection").click(); });
     await act(async () => {
