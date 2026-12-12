@@ -326,6 +326,44 @@ fn portable_import_never_overwrites_existing_records() {
     assert_eq!(s.export().unwrap(), before);
 }
 #[test]
+fn portable_import_validates_disconnected_cycles_and_shared_dependencies() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    let existing = create(&mut store, "task", "Existing");
+    let task = |id: &str, dependencies: &[&str]| json!({"id":id,"kind":"task","name":id,"revision":1,"fields":{"dependencies":dependencies}});
+    let before = store.export().unwrap();
+    let valid = [
+        task("branch-top", &["branch-left", "branch-right"]),
+        task("branch-left", &["shared", "shared"]),
+        task("branch-right", &["shared"]),
+        task("shared", &[&existing.id]),
+    ];
+    let mut with_cycle = valid.to_vec();
+    with_cycle.extend([task("loop-a", &["loop-b"]), task("loop-b", &["loop-a"])]);
+    assert!(matches!(
+        req(&mut store, "import", json!({"records":with_cycle})),
+        Err(Error::Invalid(message)) if message == "Dependency cycle"
+    ));
+    assert_eq!(store.export().unwrap(), before);
+    req(&mut store, "import", json!({"records":valid})).unwrap();
+    assert_eq!(store.list("task", "", "", 10, 0).unwrap().len(), 5);
+    assert_eq!(
+        store.get("branch-left").unwrap().fields["dependencies"],
+        json!(["shared", "shared"])
+    );
+}
+
+#[test]
+fn oversized_list_offset_returns_an_empty_page() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    create(&mut store, "person", "Ada");
+    for query in ["", "Ada"] {
+        let page = req(&mut store, "list", json!({"query":query,"offset":u64::MAX})).unwrap();
+        assert_eq!(page, json!([]));
+    }
+}
+#[test]
 fn import_rolls_back_earlier_rows_on_late_failure() {
     let d = tempfile::tempdir().unwrap();
     let mut s = Store::open(d.path()).unwrap();

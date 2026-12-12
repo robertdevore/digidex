@@ -2,7 +2,7 @@ use clap::{Args, Parser, Subcommand};
 use digidex_core::*;
 use serde_json::{json, Value};
 use std::fs::OpenOptions;
-use std::io::{self, Read};
+use std::io::{self, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 #[derive(Parser)]
 #[command(
@@ -251,6 +251,45 @@ fn csv_cell(value: &str) -> String {
     let prefix = if needs_text_prefix { "'" } else { "" };
     format!("\"{prefix}{}\"", value.replace('"', "\"\""))
 }
+fn write_export(store: &Store, format: &str, kind: &str, out: &mut impl Write) -> Result<()> {
+    match format {
+        "json" => serde_json::to_writer_pretty(out, &store.export()?)?,
+        "graph" => serde_json::to_writer_pretty(out, &store.export_edges()?)?,
+        "markdown" => {
+            let mut first = true;
+            store.visit_export_records(kind, |record| {
+                if !first {
+                    out.write_all(b"\n\n---\n\n")?;
+                }
+                first = false;
+                write!(
+                    out,
+                    "# {}\n\nID: {} · revision {} · {}\n\n{}\n\n```json\n",
+                    record.name, record.id, record.revision, record.classification, record.notes
+                )?;
+                serde_json::to_writer_pretty(&mut *out, &record.fields)?;
+                out.write_all(b"\n```")?;
+                Ok(())
+            })?;
+        }
+        _ => {
+            out.write_all(b"id,kind,name,notes,revision\n")?;
+            store.visit_export_records(kind, |record| {
+                writeln!(
+                    out,
+                    "{},{},{},{},{}",
+                    csv_cell(&record.id),
+                    csv_cell(&record.kind),
+                    csv_cell(&record.name),
+                    csv_cell(&record.notes),
+                    record.revision
+                )?;
+                Ok(())
+            })?;
+        }
+    }
+    Ok(())
+}
 fn execute(s: &mut Store, action: &str, args: Value, dry_run: bool) -> Result<Value> {
     s.execute(
         Request {
@@ -464,41 +503,6 @@ fn run(c: Cli) -> Result<Value> {
             false,
         ),
         Command::Export { format, out, kind } => {
-            use std::io::Write;
-            let text = match format.as_str() {
-                "json" => serde_json::to_string_pretty(&s.export()?)?,
-                "graph" => serde_json::to_string_pretty(&s.export()?["edges"])?,
-                "markdown" => s
-                    .export_records(&kind)?
-                    .iter()
-                    .map(|r| {
-                        format!(
-                            "# {}\n\nID: {} · revision {} · {}\n\n{}\n\n```json\n{}\n```",
-                            r.name,
-                            r.id,
-                            r.revision,
-                            r.classification,
-                            r.notes,
-                            serde_json::to_string_pretty(&r.fields).unwrap()
-                        )
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n\n---\n\n"),
-                _ => {
-                    let mut csv = "id,kind,name,notes,revision\n".to_string();
-                    for r in s.export_records(&kind)? {
-                        csv += &format!(
-                            "{},{},{},{},{}\n",
-                            csv_cell(&r.id),
-                            csv_cell(&r.kind),
-                            csv_cell(&r.name),
-                            csv_cell(&r.notes),
-                            r.revision
-                        );
-                    }
-                    csv
-                }
-            };
             let mut options = std::fs::OpenOptions::new();
             options.write(true).create_new(true);
             #[cfg(unix)]
@@ -506,10 +510,18 @@ fn run(c: Cli) -> Result<Value> {
                 use std::os::unix::fs::OpenOptionsExt;
                 options.mode(0o600);
             }
-            let mut f = options.open(&out)?;
-            if let Err(error) = f.write_all(text.as_bytes()).and_then(|_| f.sync_all()) {
+            let mut file = BufWriter::new(options.open(&out)?);
+            let result = write_export(&s, &format, &kind, &mut file).and_then(|()| {
+                file.flush()?;
+                file.get_ref().sync_all()?;
+                Ok(())
+            });
+            // Once a write fails, discard any buffered bytes without writing again.
+            let (file, _) = file.into_parts();
+            drop(file);
+            if let Err(error) = result {
                 std::fs::remove_file(&out)?;
-                return Err(error.into());
+                return Err(error);
             }
             Ok(json!({"path":out,"format":format}))
         }

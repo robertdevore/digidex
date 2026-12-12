@@ -1,6 +1,7 @@
 use crate::*;
 use rusqlite::{params, OptionalExtension};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 
 // Empty date fields are common in edited dossiers. The sentinel sorts after ISO dates.
 const RECORD_DEADLINE: &str = "nullif(min(
@@ -15,8 +16,32 @@ fn string<'a>(v: &'a Value, k: &str) -> &'a str {
 fn number(v: &Value, k: &str, default: usize) -> usize {
     v.get(k)
         .and_then(Value::as_u64)
-        .map(|v| v as usize)
+        .map(|v| usize::try_from(v).unwrap_or(usize::MAX))
         .unwrap_or(default)
+}
+
+// Imported IDs cannot already be referenced by existing rows. Check only
+// dependencies between incoming records, visiting each dependency once.
+fn validate_import_dependencies(mut counts: Vec<usize>, dependents: &[Vec<usize>]) -> Result<()> {
+    let mut ready: Vec<_> = counts
+        .iter()
+        .enumerate()
+        .filter_map(|(index, count)| (*count == 0).then_some(index))
+        .collect();
+    let mut visited = 0;
+    while let Some(index) = ready.pop() {
+        visited += 1;
+        for &dependent in &dependents[index] {
+            counts[dependent] -= 1;
+            if counts[dependent] == 0 {
+                ready.push(dependent);
+            }
+        }
+    }
+    if visited != counts.len() {
+        return Err(Error::Invalid("Dependency cycle".into()));
+    }
+    Ok(())
 }
 // JSON clients may serialize 1.0 as 1. Compare integral floats exactly,
 // without rounding distinct large integers through f64.
@@ -207,13 +232,22 @@ impl Store {
         out.insert("format".into(), json!("digidex-v1"));
         for table in ["records", "edges", "history", "proposals", "reviews"] {
             let sql=match table{"records"|"edges"|"reviews"=>format!("SELECT data FROM {table}"),"history"=>"SELECT json_object('seq',seq,'entity_id',entity_id,'operation',operation,'before_json',before_json,'after_json',after_json,'actor',actor,'timestamp',timestamp) FROM history".into(),_=>"SELECT json_object('id',id,'status',status,'mutation',mutation,'before_json',before_json,'created_at',created_at,'resolved_at',resolved_at) FROM proposals".into()};
-            let mut s = self.conn.prepare(&sql)?;
-            let rows = s.query_map([], |r| r.get::<_, String>(0))?;
-            let v: Result<Vec<Value>> = rows.map(|s| Ok(serde_json::from_str(&s?)?)).collect();
-            out.insert(table.into(), json!(v?));
+            out.insert(table.into(), Value::Array(self.export_rows(&sql)?));
         }
         Ok(Value::Object(out))
     }
+
+    fn export_rows(&self, sql: &str) -> Result<Vec<Value>> {
+        let mut statement = self.conn.prepare(sql)?;
+        let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+        rows.map(|row| Ok(serde_json::from_str(&row?)?)).collect()
+    }
+
+    /// Return the same stored edges as a portable export without reading other tables.
+    pub fn export_edges(&self) -> Result<Vec<Value>> {
+        self.export_rows("SELECT data FROM edges")
+    }
+
     fn import(&mut self, a: &Value, dry: bool) -> Result<Value> {
         if a.get("format").is_some_and(|format| format != "digidex-v1") {
             return Err(Error::Invalid("Unsupported portable export format".into()));
@@ -233,8 +267,11 @@ impl Store {
         if records.len() > 500_000 || edges.len() > 200_000 {
             return Err(Error::Invalid("Import too large".into()));
         }
-        let imported_records: std::collections::HashSet<_> =
-            records.iter().map(|r| r.id.as_str()).collect();
+        let imported_records: HashMap<_, _> = records
+            .iter()
+            .enumerate()
+            .map(|(index, record)| (record.id.as_str(), index))
+            .collect();
         let imported_edges: std::collections::HashSet<_> =
             edges.iter().map(|e| e.id.as_str()).collect();
         let transaction = rusqlite::Transaction::new_unchecked(
@@ -261,15 +298,21 @@ impl Store {
                     ],
                 )?;
             }
-            for r in &records {
+            let mut dependency_counts = vec![0; records.len()];
+            let mut dependents = vec![Vec::new(); records.len()];
+            for (index, r) in records.iter().enumerate() {
                 let references = self.record_references(r)?;
+                for &(target, relation) in &references {
+                    if relation == "dependencies" {
+                        if let Some(&target_index) = imported_records.get(target) {
+                            dependency_counts[index] += 1;
+                            dependents[target_index].push(index);
+                        }
+                    }
+                }
                 self.insert_record_references(&r.id, &references)?;
             }
-            for r in &records {
-                if self.has_cycle(&r.id)? {
-                    return Err(Error::Invalid("Dependency cycle".into()));
-                }
-            }
+            validate_import_dependencies(dependency_counts, &dependents)?;
             for e in &edges {
                 validate_edge(e)?;
                 if e.id.is_empty() || e.revision < 1 {
@@ -305,7 +348,7 @@ impl Store {
                     let operation = string(h, "operation");
                     let entity_id = string(h, "entity_id");
                     let belongs_to_import = match operation {
-                        "record" => imported_records.contains(entity_id),
+                        "record" => imported_records.contains_key(entity_id),
                         "edge" => imported_edges.contains(entity_id),
                         _ => false,
                     };
@@ -415,10 +458,6 @@ impl Store {
         crate::store::finish_write(transaction, result, dry)
     }
 
-    fn has_cycle(&self, id: &str) -> Result<bool> {
-        let exists:Option<i64>=self.conn.query_row("WITH RECURSIVE deps(id) AS (SELECT target FROM record_refs WHERE owner=?1 AND relation='dependencies' UNION SELECT r.target FROM record_refs r JOIN deps d ON r.owner=d.id WHERE r.relation='dependencies') SELECT 1 FROM deps WHERE id=?1 LIMIT 1",[id],|r|r.get(0)).optional()?;
-        Ok(exists.is_some())
-    }
     fn dashboard(&self, workspace: &str) -> Result<Value> {
         let transaction = self.conn.unchecked_transaction()?;
         let today = chrono::Utc::now().format("%Y-%m-%d").to_string();

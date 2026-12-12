@@ -51,7 +51,7 @@ Reverting an initial creation archives the record/connection instead of erasing 
 
 Install the CLI alone with `./scripts/install-cli.sh /path/to/native/digidex` (or `--replace` before the path for an existing installation). It copies a genuine native binary into `~/.local/bin` and creates an unoccupied `/usr/local/bin/digidex` symlink when that directory is writable. It never overwrites an unrelated command there. No Node process or application window is required.
 
-CSV and Markdown exports include all matching records from one SQLite statement snapshot, including datasets larger than 1,000 dossiers. Global option values (including profile directory names) do not select the entity alias.
+CSV and Markdown exports write all matching records incrementally from one ordered SQLite statement snapshot, including datasets larger than 1,000 dossiers. Graph exports read the stored edges directly and include every edge. Global option values (including profile directory names) do not select the entity alias.
 
 CSV prefixes formula-like text cells with an apostrophe to reduce spreadsheet formula execution. Use JSON export for exact text values. JSON input and the `research ingest` shortcut accept regular UTF-8 files and enforce their documented byte limits while reading.
 Exports create owner-readable/writable files (0600 on Unix), never overwrite an existing destination, and remove their incomplete output on write failure.

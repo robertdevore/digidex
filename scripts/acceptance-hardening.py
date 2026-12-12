@@ -17,6 +17,9 @@ with tempfile.TemporaryDirectory(prefix='digidex-hardening-before-') as tmp:
  run('bounded','import',{'records':[rec('a'),rec('b')],'edges':[{'id':f'edge-{i:04}','source':'a','target':'b','relationship':'test','revision':1} for i in range(1001)]})
  _,bounded=run('bounded','graph',{'id':'a','depth':1});bounded=bounded['data']
  results['edge_limit_reported']=bounded['truncated'] and len(bounded['edges'])==1000 and len(bounded['nodes'])==2
+ graph_out=root/'graph.json'
+ subprocess.run([cli,'--profile',str(root/'bounded'),'export','--format','graph','--out',str(graph_out)],capture_output=True,check=True)
+ results['graph_exported_of_1001']=len(json.loads(graph_out.read_text()))
  run('markdown','import',{'records':[rec(f'row-{i:04}') for i in range(1001)]})
  out=root/'out.md';subprocess.run([cli,'--profile',str(root/'markdown'),'export','--format','markdown','--out',str(out)],capture_output=True,check=True)
  results['markdown_exported_of_1001']=out.read_text().count('\nID: ')
@@ -32,6 +35,7 @@ with tempfile.TemporaryDirectory(prefix='digidex-hardening-before-') as tmp:
  assert results['profile_alias_kind']=='person', results
  assert results['export_mode']=='0o600', results
  assert results['edge_limit_reported'], results
+ assert results['graph_exported_of_1001']==1001, results
  for invalid in [[], "text", 42, True]:
   p.write_text(json.dumps(invalid))
   result=subprocess.run([cli,'--profile',str(root/'invalid'),'people','create','--input',str(p)],capture_output=True,text=True)

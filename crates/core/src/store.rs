@@ -106,7 +106,7 @@ impl Store {
                 workspace,
                 query,
                 limit.min(1000) as i64,
-                offset as i64
+                i64::try_from(offset).unwrap_or(i64::MAX)
             ],
             |r| r.get::<_, String>(0),
         )?;
@@ -372,11 +372,28 @@ impl Store {
     }
     /// One SQLite statement gives CSV/Markdown exports a consistent, complete snapshot.
     pub fn export_records(&self, kind: &str) -> Result<Vec<Record>> {
+        let mut records = Vec::new();
+        self.visit_export_records(kind, |record| {
+            records.push(record);
+            Ok(())
+        })?;
+        Ok(records)
+    }
+
+    /// Visit one record at a time from the ordered export snapshot.
+    pub fn visit_export_records(
+        &self,
+        kind: &str,
+        mut visit: impl FnMut(Record) -> Result<()>,
+    ) -> Result<()> {
         let mut statement = self
             .conn
             .prepare("SELECT data FROM records WHERE ?1='' OR kind=?1 ORDER BY name,id")?;
         let rows = statement.query_map([kind], |r| r.get::<_, String>(0))?;
-        rows.map(|row| Ok(serde_json::from_str(&row?)?)).collect()
+        for row in rows {
+            visit(serde_json::from_str(&row?)?)?;
+        }
+        Ok(())
     }
     pub fn graph(
         &self,
