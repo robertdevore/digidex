@@ -127,7 +127,14 @@ impl Store {
    "mutate"=>{let m:Mutation=serde_json::from_value(a.clone())?;if principal.role==Role::Editor {let r=m.record.as_ref().ok_or(Error::Forbidden)?;if !principal.records.contains(&r.id){return Err(Error::Forbidden);}let old=self.get(&r.id)?;if m.expected_revision!=Some(old.revision){return Err(Error::Conflict);}let old=serde_json::to_value(old)?;let new=serde_json::to_value(r)?;for(k,v)in new.as_object().unwrap(){if old.get(k)!=Some(v)&&!principal.fields.contains(k){return Err(Error::Forbidden);}}}self.mutate(m,req.dry_run,&format!("{:?}",principal.role))},
    "history"=>self.read_history(string(a,"id"),string(a,"operation")),
    "propose"=>self.propose(serde_json::from_value(a.clone())?,req.dry_run),
-   "proposals"=>self.json_rows("SELECT json_object('id',id,'status',status,'mutation',json(mutation),'before',json(before_json),'created_at',created_at) FROM proposals WHERE ?1='' OR status=?1 ORDER BY created_at DESC LIMIT 500",string(a,"status")),
+   "proposals"=>{
+       let sql = if a.get("summary")==Some(&Value::Bool(true)) {
+           "SELECT json_object('id',id,'status',status,'created_at',created_at) FROM proposals WHERE ?1='' OR status=?1 ORDER BY created_at DESC LIMIT 500"
+       } else {
+           "SELECT json_object('id',id,'status',status,'mutation',json(mutation),'before',json(before_json),'created_at',created_at) FROM proposals WHERE ?1='' OR status=?1 ORDER BY created_at DESC LIMIT 500"
+       };
+       self.json_rows(sql,string(a,"status"))
+   },
    "proposal"=>{let rows=self.json_rows("SELECT json_object('id',id,'status',status,'mutation',json(mutation),'before',json(before_json),'created_at',created_at) FROM proposals WHERE id=?",string(a,"id"))?;rows.as_array().and_then(|v|v.first()).cloned().ok_or(Error::NotFound)},
    "approve"|"reject"=>{if principal.role!=Role::Administrator{return Err(Error::Forbidden);}if a.get("confirm")!=Some(&Value::Bool(true))&&!req.dry_run{return Err(Error::Invalid("Explicit confirmation required".into()));}let transaction=rusqlite::Transaction::new_unchecked(&self.conn,rusqlite::TransactionBehavior::Immediate)?;let result=(||{let row:Option<(String,String)>=self.conn.query_row("SELECT mutation,status FROM proposals WHERE id=?",[string(a,"id")],|r|Ok((r.get(0)?,r.get(1)?))).optional()?;let(m,status)=row.ok_or(Error::NotFound)?;if status!="pending"{return Err(Error::Conflict);}let value=if action=="approve"{self.apply(serde_json::from_str(&m)?,"proposal-approval")?}else{json!({"rejected":true})};self.conn.execute("UPDATE proposals SET status=?,resolved_at=? WHERE id=?",params![if action=="approve"{"approved"}else{"rejected"},now(),string(a,"id")])?;Ok(value)})();crate::store::finish_write(transaction,result,req.dry_run)},
    "revert"=>{

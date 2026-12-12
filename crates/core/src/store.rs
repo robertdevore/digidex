@@ -1,6 +1,6 @@
 use crate::*;
 use fs2::FileExt;
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{named_params, params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 use std::{
     borrow::Cow,
@@ -466,86 +466,16 @@ impl Store {
             if !expandable {
                 continue;
             }
-            let mut neighborhood = self.edges(&id, 1001)?;
-            if neighborhood.len() > 1000 {
-                truncated = true;
-                neighborhood.truncate(1000);
-            }
-            let mut stmt=self.conn.prepare_cached("SELECT owner,target,relation FROM record_refs WHERE owner=?1 OR target=?1 ORDER BY owner,target,relation LIMIT 1001")?;
-            let references = stmt.query_map([&id], |r| {
-                Ok((
-                    r.get::<_, String>(0)?,
-                    r.get::<_, String>(1)?,
-                    r.get::<_, String>(2)?,
-                ))
-            })?;
-            for (index, pair) in references.enumerate() {
-                if index == 1000 {
-                    truncated = true;
-                    break;
-                }
-                let (source, target, relation) = pair?;
-                let owner = self.graph_record(&records, &source)?;
-                let is_evidence = relation == "evidence";
-                neighborhood.push(Edge {
-                    id: self.reference_id(&source, &target, &relation, has_reference_ids)?,
-                    source,
-                    evidence: if is_evidence { vec![target.clone()] } else { vec![] },
-                    target,
-                    relationship: match relation.as_str() {
-                        "dependencies" => "depends_on".into(),
-                        "evidence" => "supported_by".into(),
-                        _ => relation,
-                    },
-                    direction: "directed".into(),
-                    status: "active".into(),
-                    verified: is_evidence && owner.classification == "verified_fact",
-                    confidence: owner.confidence,
-                    revision: owner.revision,
-                    notes: "Derived from an explicit dossier reference; not an inferred personal relationship".into(),
-                    first_observed: String::new(),
-                    last_confirmed: String::new(),
-                    review_date: String::new(),
-                });
-            }
+            let (neighborhood, limited) =
+                self.graph_neighborhood(&id, verified, exclude, filter, has_reference_ids)?;
+            truncated |= limited;
             for e in neighborhood {
-                if ["archived", "inactive", "rejected"].contains(&e.status.as_str()) {
-                    continue;
-                }
-
-                if verified && !e.verified {
-                    continue;
-                }
-                if filter.directed && e.direction == "directed" && e.source != id {
-                    continue;
-                }
-                if e.confidence < filter.min_confidence
-                    || filter
-                        .relationship
-                        .as_ref()
-                        .is_some_and(|r| !e.relationship.contains(r))
-                {
-                    continue;
-                }
-
                 let next = if e.source == id {
                     e.target.clone()
                 } else {
                     e.source.clone()
                 };
-                if next == exclude {
-                    continue;
-                }
                 let record = self.graph_record(&records, &next)?;
-                if record.status == "archived"
-                    || filter.kind.as_ref().is_some_and(|k| k != &record.kind)
-                    || filter
-                        .since
-                        .as_ref()
-                        .is_some_and(|date| record.updated_at < *date)
-                {
-                    continue;
-                }
                 if let Cow::Owned(record) = record {
                     if records.len() >= 500 {
                         truncated = true;
@@ -565,6 +495,106 @@ impl Store {
         Ok(
             json!({"nodes":nodes,"edges":edges,"path":found_path,"verified_only":verified,"truncated":truncated}),
         )
+    }
+
+    fn graph_neighborhood(
+        &self,
+        id: &str,
+        verified: bool,
+        exclude: &str,
+        filter: &GraphFilter,
+        has_reference_ids: bool,
+    ) -> Result<(Vec<Edge>, bool)> {
+        const LIMIT: usize = 1000;
+        let row_limit = (LIMIT + 1) as i64;
+        // An ineligible row must not consume a slot in either neighborhood.
+        // Defaults match serde's Record and Edge defaults for legacy payloads.
+        let parameters = named_params! {
+            ":id": id, ":verified": verified, ":directed": filter.directed,
+            ":confidence": filter.min_confidence, ":relationship": filter.relationship,
+            ":exclude": exclude, ":kind": filter.kind, ":since": filter.since,
+            ":limit": row_limit,
+        };
+        let mut stored = self.conn.prepare_cached(
+            "SELECT edge.data
+             FROM edges edge JOIN records neighbor
+               ON neighbor.id=CASE WHEN edge.source=:id THEN edge.target ELSE edge.source END
+             WHERE (edge.source=:id OR edge.target=:id)
+               AND coalesce(json_extract(edge.data,'$.status'),'active') NOT IN ('archived','inactive','rejected')
+               AND (NOT :verified OR json_extract(edge.data,'$.verified')=1)
+               AND (NOT :directed OR edge.source=:id OR json_extract(edge.data,'$.direction')='undirected')
+               AND coalesce(json_extract(edge.data,'$.confidence'),0)>=:confidence
+               AND (:relationship IS NULL OR instr(json_extract(edge.data,'$.relationship'),:relationship)>0)
+               AND neighbor.id<>:exclude
+               AND coalesce(json_extract(neighbor.data,'$.status'),'active')<>'archived'
+               AND (:kind IS NULL OR neighbor.kind=:kind)
+               AND (:since IS NULL OR coalesce(json_extract(neighbor.data,'$.updated_at'),'')>=:since)
+             ORDER BY edge.id LIMIT :limit",
+        )?;
+        let rows = stored.query_map(parameters, |row| row.get::<_, String>(0))?;
+        let mut edges = Vec::new();
+        let mut truncated = false;
+        for (index, row) in rows.enumerate() {
+            if index == LIMIT {
+                truncated = true;
+                break;
+            }
+            edges.push(serde_json::from_str(&row?)?);
+        }
+
+        let mut derived = self.conn.prepare_cached(
+            "WITH candidates AS (
+                SELECT ref.owner,ref.target,ref.relation,dossier.revision,
+                       coalesce(json_extract(dossier.data,'$.confidence'),0) AS confidence,
+                       CASE WHEN ref.relation='evidence'
+                         AND json_extract(dossier.data,'$.classification')='verified_fact'
+                         THEN 1 ELSE 0 END AS verified,
+                       CASE ref.relation WHEN 'dependencies' THEN 'depends_on'
+                         WHEN 'evidence' THEN 'supported_by' ELSE ref.relation END AS relationship
+                FROM record_refs ref JOIN records dossier ON dossier.id=ref.owner
+                JOIN records neighbor
+                  ON neighbor.id=CASE WHEN ref.owner=:id THEN ref.target ELSE ref.owner END
+                WHERE (ref.owner=:id OR ref.target=:id)
+                  AND (NOT :directed OR ref.owner=:id)
+                  AND neighbor.id<>:exclude
+                  AND coalesce(json_extract(neighbor.data,'$.status'),'active')<>'archived'
+                  AND (:kind IS NULL OR neighbor.kind=:kind)
+                  AND (:since IS NULL OR coalesce(json_extract(neighbor.data,'$.updated_at'),'')>=:since)
+             )
+             SELECT owner,target,relation,revision,confidence,verified,relationship
+             FROM candidates
+             WHERE (NOT :verified OR verified=1) AND confidence>=:confidence
+               AND (:relationship IS NULL OR instr(relationship,:relationship)>0)
+             ORDER BY owner,target,relation LIMIT :limit",
+        )?;
+        let mut rows = derived.query(parameters)?;
+        for index in 0..=LIMIT {
+            let Some(row) = rows.next()? else { break };
+            if index == LIMIT {
+                truncated = true;
+                break;
+            }
+            let source: String = row.get(0)?;
+            let target: String = row.get(1)?;
+            let relation: String = row.get(2)?;
+            edges.push(Edge {
+                id: self.reference_id(&source, &target, &relation, has_reference_ids)?,
+                source,
+                evidence: if relation == "evidence" { vec![target.clone()] } else { vec![] },
+                target,
+                revision: row.get(3)?,
+                confidence: row.get(4)?,
+                verified: row.get(5)?,
+                relationship: row.get(6)?,
+                direction: "directed".into(),
+                status: "active".into(),
+                notes: "Derived from an explicit dossier reference; not an inferred personal relationship".into(),
+                first_observed: String::new(),
+                last_confirmed: String::new(),
+                review_date: String::new(),
+            });
+        }
+        Ok((edges, truncated))
     }
 
     fn reference_id(

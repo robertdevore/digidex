@@ -34,7 +34,9 @@ punctuation in their IDs. Use the `edges` action to obtain editable connection I
 action accepts an optional `operation` filter of `record` or `edge` for imported
 datasets where a dossier and connection share the same ID.
 
-Authentication, Origin and transfer-encoding restrictions are checked before reading or allocating a request body. Shortest-path responses include every returned edge endpoint. `truncated:true` reports either the 500-node bound or a per-node explicit/derived connection limit (1,000 each); an absent path in a truncated graph does not prove no path exists.
+Authentication, Origin and transfer-encoding restrictions are checked before reading or allocating a request body. Shortest-path responses include every returned edge endpoint. The per-node limits admit up to 1,000 matching stored connections and 1,000 matching derived references. `truncated:true` reports either limit or the 500-node bound. A missing path in a truncated graph is inconclusive.
+
+For a compact review queue, call `proposals` with `{"status":"pending","summary":true}`. This returns the ID, status and creation time. Call `proposal` with the ID to load its before snapshot and proposed change. The default listing still returns full proposals.
 
 Desktop API port configuration uses the `api_port` setting (integer 1–65535;
 47831 when unset). A change applies on the next disable/enable or application

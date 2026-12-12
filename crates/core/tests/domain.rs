@@ -681,6 +681,87 @@ fn directed_graph_and_confidence_constraints() {
         .unwrap()["path"]
         .is_null());
 }
+
+#[test]
+fn graph_filters_apply_before_each_neighborhood_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    let decoys: Vec<_> = (0..1001).map(|index| format!("decoy-{index:04}")).collect();
+    let dependencies: Vec<_> = decoys
+        .iter()
+        .map(String::as_str)
+        .chain(["zzz-derived"])
+        .collect();
+    let mut records: Vec<_> = decoys
+        .iter()
+        .map(|id| json!({"id":id,"kind":"person","name":id,"revision":1}))
+        .collect();
+    records.extend([
+        json!({"id":"root","kind":"task","name":"Root","revision":1,"fields":{"dependencies":dependencies}}),
+        json!({"id":"zzz-derived","kind":"product","name":"Derived","revision":1}),
+        json!({"id":"zzz-stored","kind":"product","name":"Stored","revision":1}),
+    ]);
+    let mut edges: Vec<_> = decoys
+        .iter()
+        .map(|id| json!({"id":id,"source":"root","target":id,"relationship":"tracks","revision":1}))
+        .collect();
+    edges.push(json!({"id":"zzz-link","source":"root","target":"zzz-stored","relationship":"tracks","revision":1}));
+    req(
+        &mut store,
+        "import",
+        json!({"records":records,"edges":edges}),
+    )
+    .unwrap();
+
+    let filter = GraphFilter {
+        kind: Some("product".into()),
+        ..GraphFilter::default()
+    };
+    for target in ["zzz-derived", "zzz-stored"] {
+        let graph = store
+            .graph_filtered("root", Some(target), 1, false, "", &filter)
+            .unwrap();
+        assert_eq!(graph["path"], json!(["root", target]));
+        assert_eq!(graph["truncated"], false);
+        let found = graph["edges"].as_array().unwrap();
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[0]["id"], "zzz-link");
+        assert_eq!(found[1]["relationship"], "depends_on");
+    }
+}
+
+#[test]
+fn proposal_summaries_keep_the_pending_queue_and_full_detail_access() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    let proposal =
+        |name: &str| json!({"record":{"kind":"person","name":name,"notes":"Evidence to review"}});
+    let pending = req(&mut store, "propose", proposal("Pending")).unwrap();
+    let rejected = req(&mut store, "propose", proposal("Rejected")).unwrap();
+    req(
+        &mut store,
+        "reject",
+        json!({"id":rejected["id"],"confirm":true}),
+    )
+    .unwrap();
+
+    let summary = req(
+        &mut store,
+        "proposals",
+        json!({"status":"pending","summary":true}),
+    )
+    .unwrap();
+    assert_eq!(summary.as_array().unwrap().len(), 1);
+    assert_eq!(summary[0]["id"], pending["id"]);
+    assert_eq!(summary[0]["status"], "pending");
+    assert!(summary[0]["created_at"].is_string());
+    assert!(summary[0].get("mutation").is_none());
+    assert!(summary[0].get("before").is_none());
+    let full = req(&mut store, "proposals", json!({"status":"pending"})).unwrap();
+    let by_id = req(&mut store, "proposal", json!({"id":pending["id"]})).unwrap();
+    assert_eq!(full[0], by_id);
+    assert_eq!(by_id["mutation"]["record"]["notes"], "Evidence to review");
+}
 #[test]
 fn revert_preserves_history_and_rejects_stale_revision() {
     let d = tempfile::tempdir().unwrap();
