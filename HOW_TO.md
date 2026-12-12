@@ -557,6 +557,8 @@ not instantly approved facts. CSV mapping is JSON from source header to `name`,
 `notes`, a supported field, or `ignore`. Use Import rather than relying on native
 file drag-and-drop. The visible preview shows only its first 12,000 characters;
 review the original file if longer.
+The preview follows the most recent file selection. Wait for a pending import
+or validation to finish before opening another file.
 
 **CLI:** `digidex research ingest research.md --dry-run`, then
 `digidex research ingest research.md --propose`. **This shortcut uses workspace
@@ -882,7 +884,8 @@ Loading a view always refreshes its graph, even when its filters match the curre
 controls. Legacy zoom values are clamped to the canvas's supported 10–250% range.
 Graph filters are applied by the shared core: Confidence filters relationships;
 Type and Updated since filter neighboring records. The starting record remains
-as the focus anchor. The displayed graph and JSON export use the same result.
+as the focus anchor. Filters apply before the per-dossier connection limits.
+The displayed graph and JSON export use the same result.
 
 ### Path views and list-view recovery
 

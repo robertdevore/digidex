@@ -2,7 +2,7 @@ import { WindowControls } from "./WindowControls";
 import { IconPencil, IconPlus, IconArrowUpRight, IconChevronRight, IconX } from "@tabler/icons-react";
 import { Select } from "./Select";
 import {readListViews,saveListView} from "./list-views";
-import React, { useEffect, useState, useCallback, useRef, lazy, Suspense } from "react";
+import React, { useEffect, useLayoutEffect, useState, useCallback, useRef, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { command, download } from "./bridge";
 import {
@@ -56,12 +56,14 @@ const sectionKinds: Record<string, string[]> = {
     "community",
   ],
 };
-type Proposal = {
+type ProposalSummary = {
   id: string;
   status: string;
+  created_at: string;
+};
+type Proposal = ProposalSummary & {
   mutation: unknown;
   before: unknown;
-  created_at: string;
 };
 type Review = {
   id: string;
@@ -75,6 +77,66 @@ type Review = {
     due: string | null;
   }[];
 };
+type ImportDraft = { text: string; name: string } & (
+  { format: "json"; data: object } | { format: "csv" | "text" }
+);
+
+function ProposalCard({ proposal, resolve }: {
+  proposal: ProposalSummary;
+  resolve: (id: string, approve: boolean) => Promise<void>;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [details, setDetails] = useState<Proposal>();
+  const [detailError, setDetailError] = useState("");
+  const [request] = useState(latestRequest);
+  const inFlight = useRef(false);
+  useEffect(() => {
+    if (!expanded) return;
+    void request.run(() => command<Proposal>("proposal", { id: proposal.id }),
+      setDetails, (error) => setDetailError(String(error)));
+    return () => request.invalidate();
+  }, [expanded, proposal.id, request]);
+  async function decide(approved: boolean) {
+    if (!details || inFlight.current) return;
+    inFlight.current = true;
+    setPending(true);
+    try {
+      await resolve(proposal.id, approved);
+    } finally {
+      inFlight.current = false;
+      setPending(false);
+    }
+  }
+  return (
+    <details onToggle={(event) => {
+      const open = event.currentTarget.open;
+      if (!open) {
+        request.invalidate();
+        setDetails(undefined);
+        setDetailError("");
+      }
+      setExpanded(open);
+    }}>
+      <summary><IconChevronRight className="disclosure-icon" size={16} />
+        {proposal.id.slice(0, 8)} · captured {proposal.created_at.slice(0, 10)}
+      </summary>
+      {expanded && detailError && <p role="alert">{detailError}</p>}
+      {expanded && !details && !detailError && <p role="status">Loading proposal…</p>}
+      {expanded && details && (
+        <>
+          <div className="diff">
+            <div><h3>Before</h3><pre>{JSON.stringify(details.before, null, 2)}</pre></div>
+            <div><h3>Proposed</h3><pre>{JSON.stringify(details.mutation, null, 2)}</pre></div>
+          </div>
+          <button disabled={pending} onClick={() => void decide(false)}>Reject</button>
+          <button className="primary" disabled={pending} onClick={() => void decide(true)}>Approve change</button>
+        </>
+      )}
+    </details>
+  );
+}
+
 function App() {
   useEffect(() => {
     void command("frontend_ready").catch(() => {});
@@ -92,7 +154,7 @@ function App() {
   const [editing, setEditing] = useState<{ record: RecordData; activity?: "edit" | "log" }>();
   const [edges, setEdges] = useState<Edge[]>([]);
   const [history, setHistory] = useState<unknown[]>([]);
-  const [proposals, setProposals] = useState<Proposal[]>([]);
+  const [proposals, setProposals] = useState<ProposalSummary[]>([]);
   const [review, setReview] = useState<Review | null>(null);
   const [error, setError] = useState("");
   const [palette, setPalette] = useState(false);
@@ -119,18 +181,19 @@ function App() {
   const [apiEnabled, setApiEnabled] = useState(false);
   const [serviceWarnings, setServiceWarnings] = useState<string[]>([]);
   const [token, setToken] = useState("");
-  const [importPreview, setImportPreview] = useState<{
-    text: string;
-    name: string;
-    data?: unknown;
-  } | null>(null);
+  const [importPreview, setImportPreview] = useState<ImportDraft | null>(null);
+  const [importNotice, setImportNotice] = useState<{ text: string; error?: true } | null>(null);
   const [csvMapping, setCsvMapping] = useState("{}");
   const [busy, setBusy] = useState(false);
+  const importPending = useRef(false);
   const [contextTab, setContextTab] = useState("Connections");
   const fail = useCallback((e: unknown) => setError(String(e)), []);
   const [listRequest] = useState(latestRequest);
   const [dashboardRequest] = useState(latestRequest);
   const [proposalRequest] = useState(latestRequest);
+  const [paletteRequest] = useState(latestRequest);
+  const [reviewRequest] = useState(latestRequest);
+  const [fileRequest] = useState(latestRequest);
   const [edgeRequest] = useState(latestRequest);
   const [historyRequest] = useState(latestRequest);
   const [connectionRequest] = useState(latestRequest);
@@ -165,14 +228,15 @@ function App() {
     fail,
   ), [workspace, dashboardRequest, fail]);
   const loadProposals = useCallback(() => proposalRequest.run(
-    () => command<Proposal[]>("proposals"),
+    () => command<ProposalSummary[]>("proposals", { status: "pending", summary: true }),
     setProposals,
     fail,
   ), [proposalRequest, fail]);
 
-  function load() {
-    return Promise.all([loadList(), loadDashboard(), loadProposals()]);
-  }
+  const load = useCallback(() => Promise.all([loadList(), loadDashboard(), loadProposals()]),
+    [loadList, loadDashboard, loadProposals]);
+  const currentLoad = useRef(load);
+  useLayoutEffect(() => { currentLoad.current = load; }, [load]);
   useEffect(() => {
     const timer = setTimeout(() => void loadList(), 150);
     return () => { clearTimeout(timer); listRequest.invalidate(); };
@@ -186,20 +250,24 @@ function App() {
     return () => proposalRequest.invalidate();
   }, [loadProposals, proposalRequest]);
   useEffect(() => {
+    setPaletteRows([]);
     if (!palette) return;
-    let cancelled = false;
     const timer = setTimeout(() => {
-      command<unknown[]>("list", { workspace, query: paletteQuery, limit: 20 })
-        .then(data => { if (!cancelled) setPaletteRows(data.map(r => recordSchema.parse(r))); })
-        .catch(fail);
+      void paletteRequest.run(async () => {
+        const data = await command<unknown[]>("list", { workspace, query: paletteQuery, limit: 20 });
+        return data.map(row => recordSchema.parse(row));
+      }, setPaletteRows, fail);
     }, 150);
-    return () => { cancelled = true; clearTimeout(timer); };
-  }, [palette, paletteQuery, workspace]);
+    return () => { paletteRequest.invalidate(); clearTimeout(timer); };
+  }, [palette, paletteQuery, workspace, paletteRequest, fail]);
+  useEffect(() => () => fileRequest.invalidate(), [fileRequest]);
   useEffect(() => {
     localStorage.setItem("workspace", workspace);
     setOffset(0);
     selectRecord(null);
-  }, [workspace]);
+    setReview(null);
+    return () => reviewRequest.invalidate();
+  }, [workspace, selectRecord, reviewRequest]);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem("theme", theme);
@@ -308,39 +376,49 @@ function App() {
   async function approve(id: string, yes: boolean) {
     try {
       await command(yes ? "approve" : "reject", { id, confirm: true });
-      await load();
+      await currentLoad.current();
     } catch (e) {
       fail(e);
     }
   }
-  async function briefing(period: string) {
-    try {
-      setReview(await command<Review>("review", { period, workspace }));
-    } catch (e) {
-      fail(e);
-    }
+  function briefing(period: string) {
+    return reviewRequest.run(() => command<Review>("review", { period, workspace }), setReview, fail);
   }
   async function importFile(file: File) {
-    if (file.size > 16 * 1024 * 1024) {
-      fail("Import limited to 16 MiB in desktop; use CLI for larger exports.");
-      return;
-    }
-    try {
+    if (importPending.current) return;
+    setImportPreview(null);
+    setImportNotice(null);
+    setError("");
+    await fileRequest.run(async (): Promise<ImportDraft> => {
+      if (file.size > 16 * 1024 * 1024) {
+        throw new Error("Import limited to 16 MiB in desktop; use CLI for larger exports.");
+      }
       const text = await file.text();
-      setImportPreview({
-        text,
-        name: file.name,
-        ...(file.name.endsWith(".json") ? { data: JSON.parse(text) } : {}),
-      });
-    } catch (e) {
-      fail(e);
-    }
+      const name = file.name;
+      const lower = name.toLowerCase();
+      if (lower.endsWith(".json")) {
+        const data: unknown = JSON.parse(text);
+        if (!data || typeof data !== "object" || Array.isArray(data)) {
+          throw new Error("Portable JSON must be an object.");
+        }
+        return { text, name, format: "json", data };
+      }
+      return { text, name, format: lower.endsWith(".csv") ? "csv" : "text" };
+    }, setImportPreview, fail);
   }
   async function applyImport(dry = false) {
-    if (!importPreview) return;
+    if (!importPreview || importPending.current) return;
+    importPending.current = true;
     setBusy(true);
+    setImportNotice(null);
     try {
-      if (importPreview.name.endsWith(".csv")) {
+      let message;
+      if (importPreview.format === "csv") {
+        const mapping: unknown = JSON.parse(csvMapping);
+        if (!mapping || typeof mapping !== "object" || Array.isArray(mapping)
+          || Object.values(mapping).some(value => typeof value !== "string")) {
+          throw new Error("CSV column mapping must be an object with text values.");
+        }
         const v = await command(
           "ingest",
           {
@@ -348,14 +426,14 @@ function App() {
             format: "csv",
             kind: kind || "person",
             workspace,
-            mapping: JSON.parse(csvMapping),
+            mapping,
           },
           dry,
         );
-        setError(JSON.stringify(v));
-      } else if (importPreview.data) {
+        message = JSON.stringify(v);
+      } else if (importPreview.format === "json") {
         const v = await command("import", importPreview.data, dry);
-        setError(JSON.stringify(v));
+        message = JSON.stringify(v);
       } else {
         const source = {
           ...blank("source", workspace),
@@ -365,19 +443,19 @@ function App() {
           fields: { source_document: importPreview.name },
         };
         await command("propose", { record: source }, dry);
-        setError(
-          dry
-            ? "Proposal validation passed."
-            : "Research submitted for review.",
-        );
+        message = dry ? "Proposal validation passed." : "Research submitted for review.";
       }
-      if (!dry) {
+      if (dry) {
+        setImportNotice({ text: message });
+      } else {
         setImportPreview(null);
-        await load();
+        setError(message);
+        await currentLoad.current();
       }
     } catch (e) {
-      fail(e);
+      setImportNotice({ text: String(e), error: true });
     } finally {
+      importPending.current = false;
       setBusy(false);
     }
   }
@@ -387,7 +465,7 @@ function App() {
         record: { ...r, fields: { ...r.fields, stage } },
         expected_revision: r.revision,
       });
-      await load();
+      await currentLoad.current();
     } catch (e) {
       fail(e);
     }
@@ -457,6 +535,7 @@ function App() {
               Import
               <input
                 type="file"
+                disabled={busy}
                 accept=".json,.csv,.md,.txt"
                 onChange={(e) => {
                   if (e.target.files?.[0]) void importFile(e.target.files[0]);
@@ -733,36 +812,8 @@ function App() {
             {section === "Intelligence" && (
               <section className="proposal-queue">
                 <h2>Review queue</h2>
-                {proposals
-                  .filter((p) => p.status === "pending")
-                  .map((p) => (
-                    <details key={p.id}>
-                      <summary><IconChevronRight className="disclosure-icon" size={16} />
-                        {p.id.slice(0, 8)} · captured{" "}
-                        {p.created_at.slice(0, 10)}
-                      </summary>
-                      <div className="diff">
-                        <div>
-                          <h3>Before</h3>
-                          <pre>{JSON.stringify(p.before, null, 2)}</pre>
-                        </div>
-                        <div>
-                          <h3>Proposed</h3>
-                          <pre>{JSON.stringify(p.mutation, null, 2)}</pre>
-                        </div>
-                      </div>
-                      <button onClick={() => void approve(p.id, false)}>
-                        Reject
-                      </button>
-                      <button
-                        className="primary"
-                        onClick={() => void approve(p.id, true)}
-                      >
-                        Approve change
-                      </button>
-                    </details>
-                  ))}
-                {!proposals.some((p) => p.status === "pending") && (
+                {proposals.map((p) => <ProposalCard key={p.id} proposal={p} resolve={approve} />)}
+                {!proposals.length && (
                   <p className="muted">
                     No pending proposals. Import research or submit from the
                     CLI.
@@ -1202,13 +1253,13 @@ function App() {
         <div className="modal-backdrop">
           <section className="editor" role="dialog" aria-label="Import preview">
             <h2>Review import: {importPreview.name}</h2>
-            {error && <p role="alert">{error}</p>}
+            {importNotice && <p role={importNotice.error ? "alert" : "status"}>{importNotice.text}</p>}
             <p>
-              {importPreview.data
+              {importPreview.format === "json"
                 ? "Portable data will be inserted atomically; existing IDs cause rejection."
                 : "Text is untrusted research and will become a proposal for review."}
             </p>
-            {importPreview.name.endsWith(".csv") && (
+            {importPreview.format === "csv" && (
               <label>
                 CSV column mapping (JSON: source header → name, notes, supported
                 field, or ignore)
@@ -1219,7 +1270,7 @@ function App() {
               </label>
             )}
             <pre>{importPreview.text.slice(0, 12000)}</pre>
-            <button onClick={() => setImportPreview(null)}>Cancel</button>
+            <button disabled={busy} onClick={() => setImportPreview(null)}>Cancel</button>
             <button disabled={busy} onClick={() => void applyImport(true)}>
               Validate / dry-run
             </button>
