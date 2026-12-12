@@ -9,6 +9,37 @@ import { command } from "./bridge";
 
 vi.mock("./bridge", () => ({ command: vi.fn() }));
 
+it("submits an editor once and ignores the result after dismissal", async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const element = document.createElement("div");
+  document.body.append(element);
+  const root = createRoot(element);
+  const record = { ...blank("person", "test"), name: "First" };
+  const saved = vi.fn();
+  let finish!: (value: typeof record) => void;
+  const mutation = new Promise<typeof record>(resolve => { finish = resolve; });
+  vi.mocked(command).mockClear().mockImplementationOnce(() => mutation as never);
+  try {
+    act(() => root.render(<Editor key="first" record={record} workspace="test" onClose={() => {}} onSaved={saved} />));
+    const form = element.querySelector("form")!;
+    act(() => {
+      for (let i = 0; i < 2; i++) form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(command).toHaveBeenCalledOnce();
+    expect(element.querySelector<HTMLButtonElement>('[aria-label="Close editor"]')?.disabled).toBe(true);
+    const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    form.dispatchEvent(escape);
+    expect(escape.defaultPrevented).toBe(true);
+    act(() => root.render(<Editor key="second" record={{ ...record, name: "Second" }} workspace="test" onClose={() => {}} onSaved={saved} />));
+    await act(async () => { finish(record); });
+    expect(saved).not.toHaveBeenCalled();
+    expect(element.querySelector<HTMLInputElement>('input[value="Second"]')).not.toBeNull();
+  } finally {
+    act(() => root.unmount());
+    element.remove();
+  }
+});
+
 it("saves repeatable contact edits from the dossier and renders linked and logged activity", async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const element = document.createElement("div");

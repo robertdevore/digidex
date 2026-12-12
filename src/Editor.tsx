@@ -1,6 +1,6 @@
 import { IconChevronRight, IconX } from "@tabler/icons-react";
 import { Select } from "./Select";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   arrayFields,
   blank,
@@ -45,6 +45,19 @@ export function Editor({
   const hasActivity = supportsActivity(draft.kind);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const saveInFlight = useRef(false);
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    const preventPendingDismissal = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && saveInFlight.current) event.preventDefault();
+    };
+    document.addEventListener("keydown", preventPendingDismissal, true);
+    return () => {
+      mounted.current = false;
+      document.removeEventListener("keydown", preventPendingDismissal, true);
+    };
+  }, []);
   const [editedActivityFields, setEditedActivityFields] = useState<string[]>(logCommunication ? ["interactions"] : []);
   const [extra, setExtra] = useState("");
   const [custom, setCustom] = useState<Record<string, string>>({});
@@ -56,6 +69,8 @@ export function Editor({
   }
 
   async function save(propose = false, dry = false) {
+    if (saveInFlight.current) return;
+    saveInFlight.current = true;
     setPending(true);
     setError("");
     try {
@@ -93,18 +108,21 @@ export function Editor({
         },
         dry,
       );
+      if (!mounted.current) return;
       if (dry) {
         setError("Validation passed. No changes saved.");
       } else if (propose) {
         onClose();
       } else onSaved(value);
     } catch (e) {
+      if (!mounted.current) return;
       if (hasActivity && /contact_channels:|contact_status:|interactions:|follow_up requires/.test(String(e))) {
         setShowActivity(true);
       }
       setError(String(e));
     } finally {
-      setPending(false);
+      saveInFlight.current = false;
+      if (mounted.current) setPending(false);
     }
   }
   const keys = Array.from(
@@ -129,7 +147,7 @@ export function Editor({
             </span>
             <h2>{record?.id ? "Edit dossier" : "Create dossier"}</h2>
           </div>
-          <button onClick={onClose} aria-label="Close editor">
+          <button onClick={onClose} aria-label="Close editor" disabled={pending}>
             <IconX size={18} />
           </button>
         </header>

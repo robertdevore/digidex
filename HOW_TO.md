@@ -234,7 +234,7 @@ duplicate. There is no create-request idempotency key.
 ### Edit safely
 
 **UI:** Open the dossier → **Edit dossier** → change values → **Validate only** →
-**Save dossier**. Close the editor to discard unsaved changes. On a conflict,
+**Save dossier**. Close the editor to discard unsaved changes. Wait for an in-progress save or validation to finish before closing it. On a conflict,
 reopen the latest dossier and reconcile your intended edit.
 
 **CLI:** Read first, then create `patch.json`:
