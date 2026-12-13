@@ -16,7 +16,17 @@ Dependency verification found and removed RUSTSEC-2026-0459 from the initial cac
 
 Desktop export writes only validated JSON/CSV/Markdown/text filenames under the user’s Downloads/Digidex directory, with a unique prefix and mode 0600. Existing files are never overwritten. No arbitrary destination path is accepted through this bridge. Export is an explicit user action; configured OS folder synchronization is outside Digidex’s control.
 
-GitHub Dependabot alert #1 (GHSA-wrw7-89jp-8q8g) flags glib 0.18.5 in Cargo.lock for an unsound iterator implementation. It is a Linux GTK dependency retained by Tauri's cross-platform lockfile, not linked into either supported macOS target. `cargo tree --workspace --target x86_64-apple-darwin -i glib` and the arm64 equivalent both report nothing to print; receipts are retained. The remote alert remains open; no dismissal or unsupported dependency override was applied. Any future Linux port must resolve it before shipping. This is distinct from the fixed SQLite advisory.
+Tauri 2.13.1 upgrades the Linux desktop's GTK Rust bindings from 0.18
+to 0.19 and resolves `glib` 0.22.11. The previous `glib` 0.18.5 copy flagged by Dependabot #1 is
+absent from the lockfile. Both macOS desktop graphs resolve without GTK.
+See [RUSTSEC-2024-0429](https://rustsec.org/advisories/RUSTSEC-2024-0429.html).
+
+The workspace requires `serde_json` 1.0.157 or newer. This version addresses
+[RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649.html),
+[RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650.html), and
+[RUSTSEC-2026-0659](https://rustsec.org/advisories/RUSTSEC-2026-0659.html).
+The lockfile also replaces yanked versions of Serde, its companion crates,
+and `pin-project-lite`.
 
 The hardening pass adds atomic owner-only backup destination reservation, cross-process scheduler serialization, private CLI exports and authentication before HTTP body allocation. Portable imports enforce mutation reference/relationship rules and validate history/proposal snapshots before commit; research dry-runs use the same candidate validation as writes.
 

@@ -4,7 +4,7 @@ A local-first strategic intelligence and distribution workspace for macOS. Tauri
 
 ## Build and install
 
-Requirements: macOS 12+, Xcode Command Line Tools, Rust stable, Python3, Node 22.22.2+, 24.15+, or 26+ and npm (build/test time only; jsdom tests require these maintained Node releases).
+Requirements: macOS 12+, Xcode Command Line Tools, current stable Rust (Tauri requires 1.92+), Python3, Node 22.22.2+, 24.15+, or 26+ and npm (build/test time only; jsdom tests require these maintained Node releases).
 
 ```sh
 npm ci
