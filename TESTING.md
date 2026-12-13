@@ -40,7 +40,11 @@ After installing a packaged build on the Intel Mac, run
 `python3 scripts/acceptance-desktop.py`. It uses an isolated temporary profile,
 starts the installed app with system-only PATH, observes React readiness and
 checks that its configured loopback port rejects an unauthenticated command.
-It closes only the process it starts. This is not a visual usability test.
+It closes only the process it starts. The check covers frontend readiness and
+loopback authorization. To exercise specific binaries before installation, pass
+`--app /path/to/digidex-desktop --cli /path/to/digidex` to this script or
+`scripts/acceptance-desktop-failures.py`. Use an executable inside a macOS app
+bundle with embedded frontend assets.
 
 Third-pass fault injection uses deferred foreign-key failures at COMMIT and
 SQLite RAISE(ROLLBACK) to check atomicity, diagnostics and subsequent connection
@@ -65,3 +69,16 @@ macOS verification. `jsdom` is development-only.
 Cleanup regression tests: `python3 scripts/test-cleanup.py` (standard library only).
 The managed Cargo test helper and verify script remove their private build outputs;
 they do not publish a CLI. Run `npm run package` to produce installable artifacts.
+
+## Dependency verification
+
+Run `cargo audit` and `npm audit` against the checked-in lockfiles. After a
+Tauri upgrade, check the Linux desktop dependency graph with this command.
+
+```sh
+cargo tree --locked -p digidex-desktop --target x86_64-unknown-linux-gnu -i glib
+```
+
+The expected result is a single `glib` release at 0.20.0 or newer. Run the
+same command with `x86_64-apple-darwin` and `aarch64-apple-darwin` to check
+that the two macOS graphs exclude GTK.

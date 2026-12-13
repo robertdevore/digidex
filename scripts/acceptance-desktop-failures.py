@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
-"""Installed desktop must remain usable when optional services cannot start."""
+"""Verify desktop availability when optional services fail to start."""
+import argparse
 import json,os,pathlib,socket,subprocess,tempfile,time
-cli=pathlib.Path.home()/'.local/bin/digidex'
-app='/Applications/Digidex.app/Contents/MacOS/digidex-desktop'
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--app', type=pathlib.Path, default='/Applications/Digidex.app/Contents/MacOS/digidex-desktop')
+parser.add_argument('--cli', type=pathlib.Path, default=pathlib.Path.home() / '.local/bin/digidex')
+args = parser.parse_args()
+app = args.app.expanduser().resolve()
+cli = args.cli.expanduser().resolve()
 results=[]
 for scenario in ['occupied_api_port','blocked_backup_directory']:
     with tempfile.TemporaryDirectory(prefix='digidex-optional-services-') as temp:
@@ -36,4 +41,4 @@ for scenario in ['occupied_api_port','blocked_backup_directory']:
                 finally:
                     if process.poll() is None:process.terminate()
                     process.wait(timeout=10)
-print(json.dumps({'passed':True,'scenarios':results,'scope':'Isolated packaged startup and core access; visible warning text checked separately through CUA'},indent=2))
+print(json.dumps({'passed':True,'scenarios':results,'scope':'Packaged startup and CLI access with isolated profiles'},indent=2))

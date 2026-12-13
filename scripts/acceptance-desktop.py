@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Packaged Intel readiness/port smoke; isolated data, no development runtime.
-Not a visual or ARM hardware acceptance test.
-"""
+"""Verify macOS frontend readiness and API port binding in an isolated profile."""
+import argparse
 import http.client
 import json
 import os
@@ -11,8 +10,12 @@ import subprocess
 import tempfile
 import time
 
-app = pathlib.Path('/Applications/Digidex.app/Contents/MacOS/digidex-desktop')
-cli = pathlib.Path.home() / '.local/bin/digidex'
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--app', type=pathlib.Path, default='/Applications/Digidex.app/Contents/MacOS/digidex-desktop')
+parser.add_argument('--cli', type=pathlib.Path, default=pathlib.Path.home() / '.local/bin/digidex')
+args = parser.parse_args()
+app = args.app.expanduser().resolve()
+cli = args.cli.expanduser().resolve()
 with tempfile.TemporaryDirectory(prefix='digidex-desktop-acceptance-') as temp:
     root = pathlib.Path(temp)
     profile = root / 'profile'
