@@ -125,7 +125,7 @@ impl Store {
             .truncate(false)
             .open(self.profile.join("scheduled-backup.lock"))?;
         fs2::FileExt::lock_exclusive(&guard)?;
-        let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+        let today = time::UtcDateTime::now().date().to_string();
         let path = dir.join(format!("automatic-{today}.db"));
         let already_backed_up = match std::fs::symlink_metadata(&path) {
             Ok(metadata) if metadata.is_file() => true,
@@ -159,9 +159,7 @@ impl Store {
                 .and_then(|name| name.strip_suffix(".db"))
                 .filter(|date| *date != today)
                 .and_then(|text| {
-                    chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d")
-                        .ok()
-                        .filter(|date| date.format("%Y-%m-%d").to_string() == text)
+                    calendar::parse_date(text).filter(|date| date.to_string() == text)
                 });
             if let Some(date) = date {
                 if entry.file_type()?.is_file() {

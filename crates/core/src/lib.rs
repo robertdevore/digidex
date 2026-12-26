@@ -1,4 +1,5 @@
 pub mod api;
+mod calendar;
 pub mod guide;
 pub mod model;
 mod operations;
@@ -40,7 +41,7 @@ impl Error {
     }
 }
 pub fn now() -> String {
-    chrono::Utc::now().to_rfc3339()
+    calendar::format_utc(time::UtcDateTime::now())
 }
 pub fn default_profile() -> std::path::PathBuf {
     std::env::var_os("DIGIDEX_PROFILE")

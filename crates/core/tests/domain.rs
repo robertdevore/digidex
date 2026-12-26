@@ -423,17 +423,26 @@ fn task_dependencies_and_recurrence() {
         .is_err());
     task.fields.remove("dependencies");
     task.fields.insert("recurrence_days".into(), json!(7));
-    s.mutate(
-        Mutation {
-            record: Some(task),
-            edge: None,
-            expected_revision: None,
-        },
-        false,
-        "test",
+    let completed = s
+        .mutate(
+            Mutation {
+                record: Some(task),
+                edge: None,
+                expected_revision: None,
+            },
+            false,
+            "test",
+        )
+        .unwrap();
+    let completed_at = time::OffsetDateTime::parse(
+        completed["updated_at"].as_str().unwrap(),
+        &time::format_description::well_known::Rfc3339,
     )
     .unwrap();
     let tasks = s.list("task", "", "Recurring", 10, 0).unwrap();
+    let next = tasks.iter().find(|task| task.status == "active").unwrap();
+    let due = completed_at.date() + time::SignedDuration::days(7);
+    assert_eq!(next.fields["due_date"], due.to_string());
     assert_eq!(tasks.len(), 2);
     assert_eq!(tasks.iter().filter(|t| t.status == "completed").count(), 1);
 }
@@ -631,6 +640,35 @@ fn dashboard_and_review_normalize_legacy_date_spellings_for_ordering() {
     let review = req(&mut store, "review", json!({"period":"daily"})).unwrap();
     assert_eq!(review["items"][0]["due"], "2001-02-03");
     assert_eq!(review["items"][0]["next_action"], "Follow up");
+}
+
+#[test]
+fn imported_review_timestamps_keep_legacy_order_and_spelling() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    let timestamps = [
+        ("next_day", "2017-01-01T00:00:00Z"),
+        ("leap_early", "2016-12-31t18:59:60.000000001−05:00"),
+        ("normal", "2016-12-31 23:59:59.999999999z"),
+        ("leap_late", "2016-12-31T23:59:60.0000000029+00:00"),
+        ("invalid", "2017-01-02X00:00:00Z"),
+        ("pre_epoch", "1969-12-31T23:59:59.999999999Z"),
+    ];
+    let reviews: Vec<_> = timestamps
+        .into_iter()
+        .map(|(id, created_at)| json!({"id":id,"period":"daily","workspace":"default","created_at":created_at}))
+        .collect();
+    req(
+        &mut store,
+        "import",
+        json!({"records":[],"reviews":reviews}),
+    )
+    .unwrap();
+    let result = req(&mut store, "reviews", json!({"period":"daily"})).unwrap();
+    assert_eq!(
+        result,
+        json!([reviews[0], reviews[3], reviews[1], reviews[2], reviews[5], reviews[4]])
+    );
 }
 
 #[test]

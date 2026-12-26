@@ -45,24 +45,15 @@ impl Store {
                 .get_raw(0)
                 .as_str()
                 .ok()
-                .and_then(|text| chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d").ok())
-                .map(|date| chrono::Datelike::num_days_from_ce(&date)))
+                .and_then(calendar::parse_date)
+                .map(time::Date::to_julian_day))
         })?;
         conn.create_scalar_function("digidex_review_time", 1, scalar_flags, |context| {
             Ok(context
                 .get_raw(0)
                 .as_str()
                 .ok()
-                .and_then(|text| chrono::DateTime::parse_from_rfc3339(text).ok())
-                .map(|date| {
-                    // SQLite compares BLOBs bytewise. Flip the sign bit so
-                    // pre-epoch seconds sort before post-epoch seconds.
-                    let seconds = date.timestamp() as u64 ^ (1 << 63);
-                    let mut key = Vec::with_capacity(12);
-                    key.extend_from_slice(&seconds.to_be_bytes());
-                    key.extend_from_slice(&date.timestamp_subsec_nanos().to_be_bytes());
-                    key
-                }))
+                .and_then(calendar::review_time_key))
         })?;
         let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         if version > 2 {
@@ -182,8 +173,11 @@ impl Store {
                 r.id = uuid::Uuid::new_v4().to_string();
             }
             r.revision = next_revision(old.as_ref().map(|r| r.revision))?;
-            r.created_at = old.as_ref().map_or_else(now, |r| r.created_at.clone());
-            r.updated_at = now();
+            let updated_at = time::UtcDateTime::now();
+            r.updated_at = calendar::format_utc(updated_at);
+            r.created_at = old
+                .as_ref()
+                .map_or_else(|| r.updated_at.clone(), |r| r.created_at.clone());
             let refs = self.record_references(&r)?;
             for &(id, key) in &refs {
                 if key == "dependencies" && self.depends_on(id, &r.id)? {
@@ -226,13 +220,14 @@ impl Store {
                     next.status = "active".into();
                     next.revision = 0;
                     next.fields.remove("completed_at");
-                    next.fields.insert(
-                        "due_date".into(),
-                        json!((chrono::Utc::now().date_naive()
-                            + chrono::Duration::days(days as i64))
-                        .format("%Y-%m-%d")
-                        .to_string()),
-                    );
+                    let due = updated_at
+                        .date()
+                        .checked_add(time::SignedDuration::days(days as i64))
+                        .ok_or_else(|| {
+                            Error::Invalid("Recurring task date is out of range".into())
+                        })?;
+                    next.fields
+                        .insert("due_date".into(), json!(due.to_string()));
                     self.apply(
                         Mutation {
                             record: Some(next),

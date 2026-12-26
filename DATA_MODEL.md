@@ -2,6 +2,13 @@
 
 SQLite is authoritative. `records` stores indexed ID, kind, workspace, name, notes, revision and a validated versioned JSON document. `model.rs` defines the allowed entity kinds, classifications, supported fields and boundary types. Unknown fields are rejected; `custom_fields` is the explicit extensibility object. Dates use YYYY-MM-DD; timestamps use RFC3339; confidence is 0–100. Future schema versions fail closed.
 
+Existing dossier date fields retain their original spelling, including
+unpadded dates and signed years accepted by earlier versions. Briefings
+display the parsed date in canonical form. Stored review timestamps retain
+their original spelling. Review ordering uses the instant and fractional
+precision, including historical offsets and leap seconds. New timestamps
+use UTC with a `+00:00` offset.
+
 Entity fields include professional context, integration maintenance, distribution stages, task scheduling, scenario assumptions and strategic move constraints. All kinds share revision history, evidence, notes and tags. Dedicated reference tables enforce source/dependency/link identity; changes are atomic with audit history.
 
 `edges` has directed source/target identity, relationship, status, verified/hypothetical classification, confidence, evidence, observation/review metadata, notes and revision. Neighborhood traversal defaults to undirected connectivity for access-path exploration; the directed filter follows source-to-target edges. Confidence, entity type, relationship and date filters also constrain path exploration. Paths distinguish evidence-only from hypothetical exploration. Centrality is not influence.

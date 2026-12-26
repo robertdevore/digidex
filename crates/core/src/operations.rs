@@ -1,5 +1,4 @@
 use crate::*;
-use chrono::Datelike;
 use rusqlite::{params, OptionalExtension};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -496,7 +495,7 @@ impl Store {
 
     fn dashboard(&self, workspace: &str) -> Result<Value> {
         let transaction = self.conn.unchecked_transaction()?;
-        let today = chrono::Utc::now().date_naive().num_days_from_ce();
+        let today = time::UtcDateTime::now().date().to_julian_day();
         let mut counts = serde_json::Map::new();
         let mut statement = self
             .conn
@@ -538,9 +537,9 @@ impl Store {
         };
         let transaction = rusqlite::Transaction::new_unchecked(&self.conn, behavior)?;
         let result = (|| {
-            let timestamp = chrono::Utc::now();
-            let created_at = timestamp.to_rfc3339();
-            let today = timestamp.date_naive().num_days_from_ce();
+            let timestamp = time::UtcDateTime::now();
+            let created_at = calendar::format_utc(timestamp);
+            let today = timestamp.date().to_julian_day();
             let sql = format!(
                 "SELECT id,name,kind,revision,status,deadline,next_action FROM (
                      SELECT id,name,kind,revision,
@@ -604,7 +603,9 @@ impl Store {
                         .as_deref()
                         .map(serde_json::from_str)
                         .transpose()?;
-                    let date = deadline.and_then(chrono::NaiveDate::from_num_days_from_ce_opt);
+                    let date = deadline
+                        .and_then(|day| time::Date::from_julian_day(day).ok())
+                        .map(|date| date.to_string());
                     items.push(json!({
                         "id":id,"name":name,"kind":kind,"status":status,
                         "due":date,"reason":reason,"next_action":next_action,

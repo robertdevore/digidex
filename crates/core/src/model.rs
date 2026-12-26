@@ -252,8 +252,7 @@ fn validate_dossier_activity(key: &str, value: &Value) -> Result<()> {
                     )));
                 }
                 if interaction.date.len() != 10
-                    || chrono::NaiveDate::parse_from_str(&interaction.date, "%Y-%m-%d")
-                        .ok()
+                    || crate::calendar::parse_date(&interaction.date)
                         .is_none_or(|date| date.to_string() != interaction.date)
                     || !matches!(
                         interaction.direction.as_str(),
@@ -382,7 +381,7 @@ pub fn validate_record(r: &Record) -> Result<()> {
             || ["follow_up", "due_date", "review_date", "maintenance_review"]
                 .contains(&key.as_str()))
             && !v.as_str().unwrap_or("").is_empty()
-            && chrono::NaiveDate::parse_from_str(v.as_str().unwrap_or(""), "%Y-%m-%d").is_err()
+            && crate::calendar::parse_date(v.as_str().unwrap_or("")).is_none()
         {
             return Err(Error::Invalid(format!("{key} requires YYYY-MM-DD")));
         }
