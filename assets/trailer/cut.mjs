@@ -24,10 +24,6 @@ function shade(){
  let g=c.createLinearGradient(0,0,1360,0)
  g.addColorStop(0,'#020909ed');g.addColorStop(1,'#02121200');box(0,0,W,H,g)
 }
-function header(s){
- c.drawImage(logo,134,145,65,65);type('DIGIDEX',218,194,43,white,'Title','left',5)
- label(s,465,191,dim);box(140,239,1640,2,'#47605f')
-}
 function rain(t){
  for(let i=1;i<440;i++){
  const y=(i*7919+t*(320+i%17*40))%1150
@@ -37,16 +33,73 @@ function rain(t){
 function reveal(s,x,y,t,size=132){
  fade(t*6,()=>type(s,x,y+50*(1-ease(t*2)),size))
 }
+const ui={},meta=JSON.parse(fs.readFileSync('ui/boxes.json'))
+for(const key of ['people','M','Ma','Mar','Mara','profile','map','connection','reed','opened','note'])ui[key]=await loadImage('ui/'+key+'.png')
+const mix=(a,b,k)=>a+(b-a)*k
+const smooth=x=>clamp(x)**2*(3-2*clamp(x))
+const pathAt=(t,keys)=>{
+ const j=keys.findIndex(row=>row[0]>t)
+ if(j<=0)return keys[j===0?0:keys.length-1].slice(1)
+ let a=keys[j-1],b=keys[j]
+ return a.slice(1).map((v,i)=>mix(v,b[i+1],smooth((t-a[0])/(b[0]-a[0]))))
+}
+function pointer(x,y,t){
+ c.save();c.translate(x,y)
+ for(const at of [8.35,10.65,14.25,15.9,17.5]){
+  const d=(t-at)/.42
+  if(d>=0&&d<1)fade(1-d,()=>{c.strokeStyle=gold;c.lineWidth=4;c.beginPath();c.arc(0,0,12+42*ease(d),0,7);c.stroke()})
+ }
+ c.beginPath();c.moveTo(0,0)
+ for(const [a,b] of [[2,40],[13,30],[22,48],[29,44],[20,27],[35,26]])c.lineTo(a,b)
+ c.closePath();c.lineWidth=4;c.lineJoin='round';c.strokeStyle='#030504';c.stroke();c.fillStyle=white;c.fill()
+ c.restore()
+}
+function useApp(t){
+ const intro=meta.lines.find(l=>l.intro),[ex,ey]=intro.points[1]
+ const rx=meta.map.x+75,ry=meta.map.y+30
+ const key=t<6.75?'people':t<6.88?'M':t<7.01?'Ma':t<7.15?'Mar':t<8.35?'Mara':t<10.65?'profile':t<14.25?'map':t<15.9?'connection':t<17.5?'reed':t<22?'opened':'note'
+ let [x,y,w]=pathAt(t,[
+ [6,720,360,1440],[6.9,450,167,650],[7.55,452,187,535],[8.36,452,187,535],
+ [8.96,765,329,853],[10.65,763,329,760],
+ [10.66,832,600,570],[11.7,832,590,1195],[12.55,832,590,1195],
+ [13.9,ex,ey,660],[15.95,ex,ey,630],[16.54,768,665,1150],[17.42,471,749,650],[17.5,471,749,650],
+ [18.13,783,608,999],[19,756,713,834],
+ [22,583,448,1010],[22.65,456,505,533],[25,449,509,493]])
+ const z=W/w
+ x=Math.max(w/2,Math.min(1440-w/2,x));y=Math.max(445/z,Math.min(900-445/z,y))
+ c.save();c.translate(960,540);c.scale(z,z);c.translate(-x,-y)
+ c.drawImage(ui[key],0,0,1440,900)
+ if(key==='map'||key==='connection'){
+  c.save();c.beginPath();c.rect(241,302,1178,598);c.clip()
+  for(const [i,line] of meta.lines.entries()){
+   const d=(t-(line.intro?13:10.85+i*.085))/(line.intro?.95:.54)
+   if(d<0||d>1&&!line.intro)continue
+   const [a,,b]=line.intro?[...line.points].reverse():line.points
+   const xx=mix(a[0],b[0],clamp(d)),yy=mix(a[1],b[1],clamp(d))
+   fade(line.intro?(key==='connection'?.18:1):Math.sin(d*Math.PI),()=>{
+    c.strokeStyle=gold;c.lineWidth=2.1;c.beginPath();c.moveTo(...a);c.lineTo(xx,yy);c.stroke()
+    if(d<1){c.fillStyle=white;c.beginPath();c.arc(xx,yy,3,0,7);c.fill()}
+   })
+  }
+  c.restore()
+ }
+ if(key==='note'){
+  const q=clamp((t-22.48)/1.08)
+  box(249,528,350*q,1.8,gold)
+ }
+ c.restore()
+ if(t<17.6){
+  const [px,py]=pathAt(t,[[6,525,259],[6.62,291,140],[7.3,310,144],[8.15,347,271],[8.5,347,271],[9.25,570,394],[10.38,720,337],[10.7,720,337],[11.5,823,604],[12.6,823,604],[14.08,ex,ey],[14.49,ex+12,ey+42],[14.87,ex+20,ey+42],[15.72,rx,ry],[16.05,rx,ry],[17.26,330,850]])
+  pointer(960+(px-x)*z,540+(py-y)*z,t)
+ }
+}
+
 const preview=process.argv.includes('--preview')
 for(let f=0;f<768;f++){
  const t=f/fps
- if(preview && ![50,120,195,262,360,432,492,575,630,720].includes(f))continue
+ if(preview && ![150,188,226,290,333,352,404,441,552,589].includes(f))continue
  box(0,0,W,H,black)
  c.save()
- if((t>=6&&t<12)||(t>=16&&t<19)||(t>=22&&t<25)){
-  let u=t-(t<9?6:t<12?9:t<19?16:22)
-  c.translate(960,540);c.scale(1+u*.021,1+u*.021);c.translate(-960,-540)
- }
  if(t<3.5){
   plateAt(0,0,0,W,H,1.06+t*.038,12+t*6);shade();rain(t)
   label('VIENNA   /   23:48',145,445)
@@ -55,50 +108,14 @@ for(let f=0;f<768;f++){
   let u=t-3.5
   plateAt(1,0,0,W,H,1.24-u*.065);shade();rain(t)
   reveal('WHO MADE',140,500,u,126);reveal('THE INTRO?',140,640,u-.18,126)
- }else if(t<9){
-  let u=t-6
-  header('SEARCH')
-  label('SEARCH YOUR RECORDS',247,392)
-  let query='Mara Voss'.slice(0,Math.floor(u*8))
-  type(query,240,558,116,white,'Body')
-  if(u%0.6<.4)box(252+c.measureText(query).width,456,5,112,gold)
-  box(245,612,1430*ease(u*3),3,gold)
-  fade((u-1.2)*5,()=>{
-   plateAt(0,245,665,197,157,1.1,145)
-   type('Mara Voss',490,737,55,white,'Body');label('PERSON    /    MERIDIAN RAIL',491,796,dim)
-   label('OPEN DOSSIER  →',1362,758)
-  })
- }else if(t<12){
-  let u=t-9
-  header('DOSSIER    /    PERSON')
-  plateAt(0,140,310,610,550,1.03+u*.033,145)
-  label('MERIDIAN RAIL',855,382);reveal('MARA VOSS',850,535,u,145)
-  box(855,600,903*ease(u*2),2,dim)
-  fade((u-.32)*4,()=>{label('LAST CONVERSATION',855,688);type('“Take the last train.”',850,791,68,white,'Body')})
- }else if(t<16){
-  const u=t-12
-  c.drawImage(await loadImage('frames/'+(f-288)+'.png'),0,0,W,H)
-  header('NETWORK    /    INTRODUCTIONS')
-  ;['YOU','ELIAS REED','MARA VOSS'].forEach((name,i)=>{
-   fade(.38+.62*ease((u-[0,1.2,2.3][i])*4),()=>type(name,360+i*600,705,72,white,'Title','center',3))
-  })
-  fade((u-2.3)*5,()=>type('INTRODUCED YOU',960,774,26,gold,'Menlo','center',3))
  }else if(t<19){
-  let u=t-16
-  header('COMMUNICATION HISTORY    /    ELIAS REED')
-  label('YESTERDAY     19:04',230,402)
-  reveal('“IF SHE HANDS YOU A TICKET…',220,553,u,109)
-  fade((u-.75)*4,()=>{type('CALL ME.”',221,724,155,gold)})
+  useApp(t)
  }else if(t<22){
   let u=t-19
   plateAt(2,0,0,W,H,1.32-u*.095)
-  fade((u-.35)*4,()=>{box(140,757,574,83,black);label('EVIDENCE   /   TICKET  07',171,809)})
+  fade((u-.35)*4,()=>{box(140,757,574,83,black);label('VIENNA    /    PLATFORM 7',171,809)})
  }else if(t<25){
-  let u=t-22
-  header('DAILY BRIEFING')
-  label('FOLLOW-UP DUE    /    23:50',200,395)
-  reveal('CALL ELIAS.',195,605,u,182)
-  fade((u-.45)*4,()=>type('Before the train leaves.',201,740,58,white,'Body'))
+  useApp(t)
  }else if(t<27){
   plateAt(3,0,0,W,H,1.05+.12*(t-25),15);shade();rain(t)
   label('LAST TRAIN',158,387);reveal('23:50',150,625,t-25,220)
@@ -112,7 +129,7 @@ for(let f=0;f<768;f++){
   fade((u-.9)*3,()=>center('DOWNLOAD FOR macOS',855,65,gold,5))
  }
  c.restore()
- for(let start of [6,9,12,16,19,22,25,27]){
+ for(let start of [6,10.65,19,22,25,27]){
   let u=t-start
   if(u>=0&&u<.2)box(0,0,W,H,'rgba(255,206,147,'+(.24*(1-ease(u*5)))+')')
   if(u<0&&u>-.125)box(0,0,W*ease((u+.125)*8),H,'#020707')

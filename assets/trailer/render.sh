@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-test -f frames/95.png
+test -f ui/note.png
 node cut.mjs | ffmpeg -loglevel warning -y -f rawvideo -pixel_format rgba -video_size 1920x1080 -framerate 24 -i - \
   -i score.wav -i station.wav -i trace.wav \
   -filter_complex '[1:a]volume=1.16[m];[2:a]volume=1.35[s];[3:a]adelay=12000:all=1[a];[m][s][a]amix=inputs=3:normalize=0:duration=first,alimiter=limit=0.91:level=0:latency=1,afade=t=out:st=31.25:d=0.75[mix]' \
