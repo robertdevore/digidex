@@ -5,7 +5,7 @@ All successful commands print `{ "ok": true, "data": ... }`; errors print struct
 ```sh
 digidex status --json
 digidex capabilities
-digidex people list --limit 100 --offset 0 --workspace kujo
+digidex people list --limit 100 --offset 0 --workspace default
 digidex people search "developer"
 digidex people show ENTITY_ID
 digidex people create --input person.json --dry-run
@@ -23,7 +23,7 @@ digidex proposals list
 digidex proposals show PROPOSAL_ID
 digidex proposals approve PROPOSAL_ID --confirm
 digidex proposals reject PROPOSAL_ID --confirm
-digidex review weekly --workspace kujo
+digidex review weekly --workspace default
 digidex export --format json --out export.json
 digidex export --format csv --kind person --out people.csv
 digidex import export.json --dry-run
@@ -33,7 +33,7 @@ digidex backup restore SNAPSHOT.db
 digidex backup restore SNAPSHOT.db --confirm
 ```
 
-`person.json`: `{"name":"User-supplied contact","workspace":"kujo","classification":"hypothesis","notes":"Awaiting research"}`. `patch.json`: `{"notes":"Updated user observation"}`. `edge.json`: `{"source":"ID","target":"ID","relationship":"maintains","verified":false}`. `mutation.json`: `{"record":{"kind":"person","name":"Proposed contact","classification":"hypothesis"}}`.
+`person.json`: `{"name":"User-supplied contact","workspace":"default","classification":"hypothesis","notes":"Awaiting research"}`. `patch.json`: `{"notes":"Updated user observation"}`. `edge.json`: `{"source":"ID","target":"ID","relationship":"maintains","verified":false}`. `mutation.json`: `{"record":{"kind":"person","name":"Proposed contact","classification":"hypothesis"}}`.
 
 Aliases cover all entity collections (organizations, products, platforms, integrations, evidence, tasks, moves, scenarios, sources, conversations, campaigns, resources, risks, decisions, experiments, communities, events, channels, milestones, outcomes and problems).
 

@@ -1,10 +1,31 @@
 # Digidex
 
-A local-first strategic intelligence and distribution workspace for macOS. Tauri 2, React, Rust and SQLite.
+[![Version](https://img.shields.io/badge/version-0.1.0-black)](https://github.com/robertdevore/digidex/releases/tag/v0.1.0)
+[![Platform](https://img.shields.io/badge/platform-macOS-lightgrey)](#install)
+[![Built with Rust](https://img.shields.io/badge/built%20with-Rust-white.svg)](https://www.rust-lang.org/)
 
-## Build and install
+Digidex helps you keep track of who you know, what you discussed, and what
+you promised to do next. It stores your records on your Mac.
 
-Requirements: macOS 12+, Xcode Command Line Tools, current stable Rust (Tauri requires 1.92+), Python3, Node 22.22.2+, 24.15+, or 26+ and npm (build/test time only; jsdom tests require these maintained Node releases).
+- Keep dossiers on people, organizations, and products. Add contact details,
+  communication history, and follow-up dates.
+- Connect records, attach evidence, and trace introductions in the network view.
+- Review proposed changes before they enter your records. Use briefings to see
+  what needs attention.
+
+## Install
+
+Download the DMG for your Mac from the [release page](https://github.com/robertdevore/digidex/releases/tag/v0.1.0).
+Open the disk image and drag Digidex to Applications. Digidex requires macOS 12
+or later. The release notes list the available builds and their signing status.
+
+Start with the [user guide](HOW_TO.md). You can also open **Help** inside
+Digidex or find it with Cmd+K.
+
+## Build from source
+
+You need the Xcode Command Line Tools, current stable Rust, Python 3, and
+Node.js 22.22.2+, 24.15+, or 26+ with npm. Tauri requires Rust 1.92 or later.
 
 ```sh
 npm ci
@@ -13,26 +34,11 @@ npm run package
 ./scripts/install.sh
 ```
 
-Managed package/verification runs remove their temporary Cargo caches automatically; installation retains the current rollback and any in-use copies. See RELEASING.md for cleanup and recovery details.
+The desktop uses Rust, Tauri, React, and SQLite. The standalone Rust CLI runs
+without Node.js or the desktop app. See the [CLI guide](CLI.md) and the
+[local API guide](API.md).
 
-The app embeds its frontend and needs no development server. The standalone CLI needs neither Node nor the desktop process. Production builds are under `target/release/bundle/`; install the app into Applications and the CLI into `~/.local/bin`. Add that directory to PATH if necessary. The installer refuses to replace an existing installation unless `--replace` is supplied.
-
-```sh
-digidex doctor
-digidex people list --json
-digidex review weekly
-digidex backup create
-```
-
-Data: `~/Library/Application Support/Digidex/data/digidex.db`. Override with `DIGIDEX_PROFILE` or CLI `--profile` for isolated testing. New profiles start empty. Create records in the app or import an existing export.
-
-## Use
-
-Start with [HOW_TO.md](HOW_TO.md): step-by-step UI, CLI and API instructions for people and agents, including creation, editing, archiving, evidence, connections, research review and recovery.
-
-Create records, connect them by ID, attach evidence, and navigate dossiers. Cmd+K opens search/navigation. Use Intelligence to review CLI/research proposals. Distribution offers table/board views. Network loads bounded neighborhoods and paths. Strategy stores dependencies, contingencies and review triggers. Settings controls themes, API, backup and menu bar preferences.
-
-See [CLI.md](CLI.md), [API.md](API.md), [DATA_MODEL.md](DATA_MODEL.md), [BACKUP_RECOVERY.md](BACKUP_RECOVERY.md), and [TESTING.md](TESTING.md) for contracts, limitations, and verification procedures.
-
-The how-to is bundled offline in **Help** (also discoverable through Cmd+K),
-`digidex guide`, and the authenticated `guide` API action.
+Digidex stores its database at
+`~/Library/Application Support/Digidex/data/digidex.db`. New profiles start
+empty. Use `DIGIDEX_PROFILE` or the CLI's `--profile` option to work in a
+separate profile. See [backup and recovery](BACKUP_RECOVERY.md).

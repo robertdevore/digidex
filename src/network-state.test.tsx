@@ -11,8 +11,8 @@ let container:HTMLDivElement,root:Root;
 beforeEach(()=>{Object.assign(globalThis,{IS_REACT_ACT_ENVIRONMENT:true});container=document.createElement('div');document.body.append(container);root=createRoot(container);vi.resetAllMocks();mocks.autoReady=true;});
 afterEach(()=>{act(()=>root.unmount());container.remove();});
 const graph={nodes:[{id:'a',name:'A',kind:'person',confidence:80,updated_at:'2026-11-12'}],edges:[]};
-const saved={layout_version:2,name:'Support view',workspace:'kujo',start:'a',target:'',depth:1,verified:false,directed:false,type:'',confidence:0,relation:'supports',date:'',exclude:'',view:{x:0,y:0,scale:1}};
-async function render(focus='a'){await act(async()=>root.render(<Network workspace="kujo" focus={focus} onOpen={()=>{}}/>));}
+const saved={layout_version:2,name:'Support view',workspace:'default',start:'a',target:'',depth:1,verified:false,directed:false,type:'',confidence:0,relation:'supports',date:'',exclude:'',view:{x:0,y:0,scale:1}};
+async function render(focus='a'){await act(async()=>root.render(<Network workspace="default" focus={focus} onOpen={()=>{}}/>));}
 it('does not leave the previous graph visible after a failed focus request',async()=>{
  mocks.command.mockImplementation(async(action:string,args:any)=>action==='graph'?(args.id==='a'?graph:Promise.reject(new Error('not found'))):action==='settings_get'?[]:{enabled:false});
  await render();expect(mocks.canvas.nodes).toHaveLength(1);
@@ -50,7 +50,7 @@ it('prevents saving before settings arrive and preserves extension fields with a
  const call=mocks.command.mock.calls.find(c=>c[0]==='settings_set')!;
  expect(call[1].expected_value).toEqual(original);
  expect(call[1].value.find((v:any)=>v.workspace==='other').extension).toBe(true);
- expect(call[1].value.find((v:any)=>v.workspace==='kujo').extension).toEqual({owner:'agent'});
+ expect(call[1].value.find((v:any)=>v.workspace==='default').extension).toEqual({owner:'agent'});
 });
 it('keeps invalid saved settings protected and their error visible during graph reloads',async()=>{
  mocks.command.mockImplementation(async(action:string)=>action==='graph'?graph:action==='settings_get'?{broken:true}:{enabled:false});

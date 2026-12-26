@@ -25,7 +25,7 @@ describe('compact network geometry',()=>{
 
 import {savedViewsSchema} from './contracts';
 it('accepts legacy saved filters and preserves the new canvas version',()=>{
- const old={name:'Legacy',workspace:'kujo',start:'root',target:'',depth:2,verified:false,directed:false,type:'',confidence:0,relation:'',date:'',exclude:'',view:{x:300,y:200,scale:.1}};
+ const old={name:'Legacy',workspace:'default',start:'root',target:'',depth:2,verified:false,directed:false,type:'',confidence:0,relation:'',date:'',exclude:'',view:{x:300,y:200,scale:.1}};
  expect(savedViewsSchema.parse([old])[0].layout_version).toBeUndefined();
  expect(savedViewsSchema.parse([{...old,layout_version:2}])[0].layout_version).toBe(2);
 });

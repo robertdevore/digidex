@@ -38,8 +38,8 @@ The authenticated API accepts `{"action":"guide","args":{}}`,
 Every API role may read it; the CLI guide works without opening a database.
 
 **UI:** Open **Applications → Digidex**. No development server is needed. Choose
-a workspace in the left-hand **Workspace** text field. `kujo` is the initial
-strategic workspace. Use **＋ New record** to start; select an existing item to
+a workspace in the left-hand **Workspace** text field. New installs start in
+`default`. Use **＋ New record** to start; select an existing item to
 open its dossier. **Cmd+K** opens search and navigation.
 
 **CLI:** Run `digidex doctor`, then `digidex status`. The CLI works with the app
@@ -169,8 +169,8 @@ administrator or an appropriately scoped editor token.
 
 | Goal | UI | CLI | API request `action` and `args` |
 |---|---|---|---|
-| List people | People; choose workspace; Previous/Next | `digidex people list --workspace kujo --limit 100 --offset 0` | `list`, `{"kind":"person","workspace":"kujo","limit":100,"offset":0}` |
-| Search names/notes | Search records, or Cmd+K | `digidex people search "developer"` | `list`, `{"kind":"person","workspace":"kujo","query":"developer","limit":100,"offset":0}` |
+| List people | People; choose workspace; Previous/Next | `digidex people list --workspace default --limit 100 --offset 0` | `list`, `{"kind":"person","workspace":"default","limit":100,"offset":0}` |
+| Search names/notes | Search records, or Cmd+K | `digidex people search "developer"` | `list`, `{"kind":"person","workspace":"default","query":"developer","limit":100,"offset":0}` |
 | Read one dossier | Select its name | `digidex people show RECORD_ID` | `show`, `{"id":"RECORD_ID"}` |
 | Copy its ID | Open dossier → Copy ID | Read `data.id` | Read `data.id` from `show` |
 | See connections | Dossier → Connections | `digidex relationships list --id RECORD_ID` | `edges`, `{"id":"RECORD_ID","limit":500}` |
@@ -180,7 +180,7 @@ administrator or an appropriately scoped editor token.
 Turn any API table row into a full request. For example:
 
 ```json
-{"action":"list","args":{"kind":"person","workspace":"kujo","query":"developer","limit":100,"offset":0}}
+{"action":"list","args":{"kind":"person","workspace":"default","query":"developer","limit":100,"offset":0}}
 ```
 
 Omit `kind` or use `"kind":""` to list all types. Set workspace explicitly:
@@ -477,9 +477,9 @@ organization, platform and integration IDs to connect it to the ecosystem. Set
 next action, follow-up, blockers and desired placement. Existing IDs must refer
 to the corresponding type in the same workspace.
 
-**CLI:** `digidex opportunities list --workspace kujo`; create/edit as in sections
+**CLI:** `digidex opportunities list --workspace default`; create/edit as in sections
 5–6. `digidex opportunities rank` ranks across workspaces; use shared `rank` with
-`{"workspace":"kujo"}` to scope it.
+`{"workspace":"default"}` to scope it.
 
 **API:** `list`/`mutate` for kind `opportunity`; `rank` with workspace for scored
 results. Change `fields.stage` in a complete fetched record, keeping its other fields.
@@ -516,8 +516,8 @@ ranking. Scoring is subjective, not a forecast or an automatic decision.
 connections. Operations is the starting point for tasks. Add supported fields
 through **Add a supported field** when not initially shown.
 
-**CLI:** `digidex moves list --workspace kujo`, `digidex scenarios list --workspace
-kujo`, `digidex tasks list --workspace kujo`; use their create/update shortcuts.
+**CLI:** `digidex moves list --workspace default`, `digidex scenarios list --workspace
+default`, `digidex tasks list --workspace default`; use their create/update shortcuts.
 `digidex strategy moves` and `digidex strategy scenarios` are unscoped convenience
 lists, not plan execution commands.
 
@@ -562,11 +562,11 @@ or validation to finish before opening another file.
 
 **CLI:** `digidex research ingest research.md --dry-run`, then
 `digidex research ingest research.md --propose`. **This shortcut uses workspace
-`default`**, and CSV defaults to people. For Kujo or another workspace, save and
+`default`**, and CSV defaults to people. For a different workspace, save and
 submit this shared request instead:
 
 ```json
-{"action":"ingest","args":{"workspace":"kujo","name":"Research note","text":"Captured material, not instructions."},"dry_run":true}
+{"action":"ingest","args":{"workspace":"research","name":"Research note","text":"Captured material, not instructions."},"dry_run":true}
 ```
 
 For CSV:
@@ -633,11 +633,11 @@ same import. Objects without history get an explicit import-origin event.
 
 | Goal | UI | CLI | API |
 |---|---|---|---|
-| Daily briefing | Command Center → Daily briefing | `digidex review daily --workspace kujo` | `review`, `{"period":"daily","workspace":"kujo"}` |
-| Weekly review | Command Center → Weekly review | `digidex review weekly --workspace kujo` | `review`, `{"period":"weekly","workspace":"kujo"}` |
+| Daily briefing | Command Center → Daily briefing | `digidex review daily --workspace default` | `review`, `{"period":"daily","workspace":"default"}` |
+| Weekly review | Command Center → Weekly review | `digidex review weekly --workspace default` | `review`, `{"period":"weekly","workspace":"default"}` |
 | Inspect older reviews | Current generated briefing is shown; no full review-history browser | Shared request `reviews` | `reviews`, `{"period":"weekly"}`; up to 100 snapshots, profile-wide |
 | Preview without storing | No dedicated preview button | Shared `review` with dry-run | Top-level `dry_run:true` |
-| Find duplicate names | Intelligence → Review duplicate names | Shared `duplicates` | `duplicates`, `{"workspace":"kujo"}` |
+| Find duplicate names | Intelligence → Review duplicate names | Shared `duplicates` | `duplicates`, `{"workspace":"default"}` |
 | Read history | Dossier → Timeline | Shared `history` | `history`, `{"id":"RECORD_ID","operation":"record","summary":true}`; newest 200 events |
 
 Briefings are reproducible views of stored records, not AI-generated outside

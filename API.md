@@ -15,7 +15,7 @@ Bind is always `127.0.0.1`. There is no LAN option. A port conflict fails explic
 curl --fail-with-body http://127.0.0.1:47831/v1/command \
   -H "Authorization: Bearer $DIGIDEX_TOKEN" \
   -H 'Content-Type: application/json' \
-  --data '{"action":"list","args":{"kind":"person","workspace":"kujo","limit":50,"offset":0}}'
+  --data '{"action":"list","args":{"kind":"person","workspace":"default","limit":50,"offset":0}}'
 ```
 
 ```json

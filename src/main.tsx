@@ -179,7 +179,7 @@ function App() {
   }, []);
   const [section, setSection] = useState("Command Center");
   const [workspace, setWorkspace] = useState(
-    localStorage.getItem("workspace") ?? "kujo",
+    localStorage.getItem("workspace") ?? "default",
   );
   const [kind, setKind] = useState("");
   const [rows, setRows] = useState<RecordData[]>([]);

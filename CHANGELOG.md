@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.0 — first macOS release
+
+- Track people, organizations, products, and communication history in local dossiers.
+- Find introductions in the network view and connect claims to their sources.
+- Review proposed changes and use briefings to track follow-ups.
+- Work through the desktop, native CLI, or authenticated local API.
+- Export your records and restore them from a backup.
+
 ## Hardening — 2026-11-11
 
 - Reject invalid portable references, relationships, historical snapshots and saved graph views.
@@ -9,7 +17,7 @@
 - Reject unauthorized HTTP headers before body reads and ignore stale UI completions.
 - Add regression ratchets.
 
-## 0.1.0 — native V1 milestone (remaining acceptance documented)
+## Native V1 milestone
 
 - Shared Rust domain store, standalone native CLI and optional authenticated loopback API.
 - Local dossiers, provenance, relationship graph, strategic records, distribution board and proposal review.
@@ -36,7 +44,7 @@
 - Record explicit origin history for historyless portable imports; reject history targeting unrelated objects.
 - Exclude archived dossiers from active graph traversal.
 - Show actual stored revisions in partial/long timelines and distinguish unverified from hypothetical connections.
-- Backed up and checkpointed 188 live research/legacy objects without content changes; exact clean-profile round trip verified.
+- Verified a portable export and import in an isolated profile.
 
 ## 2026-11-12 — offline operator help
 
