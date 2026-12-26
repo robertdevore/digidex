@@ -1,0 +1,66 @@
+/// An introduction traced in two hops, with synchronized contact sounds.
+namespace bloodshot.trace
+
+priv const DARK: ui.Color = ui.Color.srgb(6u8, 16u8, 18u8, 1.0)
+priv const GOLD: ui.Color = ui.Color.srgb(255u8, 167u8, 66u8, 1.0)
+priv const PALE: ui.Color = ui.Color.srgb(224u8, 232u8, 219u8, 1.0)
+priv const DIM: ui.Color = ui.Color.srgb(47u8, 70u8, 70u8, 1.0)
+
+priv fn mark(mut v: ui.View<bloodshot.PreviewMsg>, key: str, x: f32, y: f32, w: f32, h: f32, radius: f32, color: ui.Color) {
+    let _ = bloodshot.draw_panel_spec(mut v, key, ui.Rect.new(x, y, w, h), bloodshot.PanelSpec { radius: radius, fill: color })
+}
+
+@derive(Copy)
+pub struct Route { pub start: f32 }
+
+impl bloodshot.Painter for Route {
+    fn draw(r: Route, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        let t = sample.t_ns
+        let root = v.style(ui.Style { bg: .Some(DARK) })
+        v.stack("root", ui.Box { style: root, w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+            let a = bloodshot.ramp(t, bloodshot.ms(350), bloodshot.ms(850))
+            let b = bloodshot.ramp(t, bloodshot.ms(1450), bloodshot.ms(850))
+            mark(mut v, "wire", r.start, 259.0, 600.0, 2.0, 0.0, DIM)
+            mark(mut v, "signal", r.start, 259.0, 1.0 + 300.0 * (a + b), 2.0, 0.0, GOLD)
+            for i in 0..3 {
+                let x = r.start + i.to_f32() * 300.0
+                let at = if i == 0 { 0u64 } else if i == 1 { bloodshot.ms(1200) } else { bloodshot.ms(2300) }
+                let k = bloodshot.ramp(t, at, bloodshot.ms(120))
+                let ink = bloodshot.mix_color(DIM, GOLD, k)
+                let size = 30.0 + 16.0 * bloodshot.flash(t, at, bloodshot.ms(540))
+                mark(mut v, "ring$i", x-size, 260.0-size, size*2.0, size*2.0, size, ink)
+                let hole = size - 1.5
+                mark(mut v, "hole$i", x-hole, 260.0-hole, hole*2.0, hole*2.0, hole, DARK)
+                mark(mut v, "point$i", x-8.0, 252.0, 16.0, 16.0, 8.0, bloodshot.mix_color(DIM, PALE, k))
+            }
+        }
+    }
+}
+
+priv fn route_scene() -> bloodshot.Scene<Route> needs { std.sys.Fs, bloodshot.TextHost } fails { bloodshot.Error } {
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Trace")
+    let end = bloodshot.ms(4000)
+    seq.seek(end)
+    let track = audio.sfx.Track.new(end, 48000u32)
+    track.add_harmonic_tick(0.02, 330.0, -0.42, -14.0)
+    track.add_harmonic_tick(1.2, 440.0, 0.0, -14.0)
+    track.add_anticipation_riser(2.3, 0.8, -22.0)
+    track.add_harmonic_tick(2.3, 660.0, 0.42, -12.0)
+    let path = "target/trace.wav"
+    bloodshot.write_wav_i16(path, track.master_clean(-21.5, -2.5))?
+    bloodshot.Scene<Route> {
+        title: "Trace", duration_ns: end, tl: seq.compile_timeline()?
+        spec: bloodshot.CanvasSpec { fps: bloodshot.Fps(24u32), ..bloodshot.CanvasSpec.hd1080p60() }
+        rig: Route { start: 180.0 }
+        audio: [bloodshot.AudioClip.single(path)]
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        try { bloodshot.run_cli(route_scene()?) } catch {
+            e => { std.sys.Stdio.eprintln(e.detail); 1u8 }
+        }
+    }
+}
