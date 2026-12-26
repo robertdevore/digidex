@@ -77,7 +77,8 @@ class Workflows(unittest.TestCase):
         self.assertEqual((self.root / 'target/release/digidex').read_text(), 'new')
         self.assertEqual(list((self.root / 'target').glob('.build-*')), [])
         self.assertIn('--locked', commands[0])
-        self.assertEqual(commands[1][-2:], ['--', '--locked'])
+        self.assertEqual(commands[0][-2:], ['--', '--locked'])
+        self.assertIn('--locked', commands[1])
         self.assertEqual(commands[2][:2], ['/usr/bin/hdiutil', 'verify'])
 
     def test_failed_and_interrupted_builds_preserve_existing_release(self):

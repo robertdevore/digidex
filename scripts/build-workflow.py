@@ -157,8 +157,8 @@ def workflow(root, mode, args=(), runner=run):
                 return
             config = json.loads((root / 'src-tauri/tauri.conf.json').read_text())
             env['MACOSX_DEPLOYMENT_TARGET'] = config['bundle']['macOS']['minimumSystemVersion']
-            runner(['cargo', 'build', '--release', '--locked', '-p', 'digidex-cli', *args], root, env)
             runner(['npm', 'run', 'tauri', '--', 'build', *args, '--', '--locked'], root, env)
+            runner(['cargo', 'build', '--release', '--locked', '-p', 'digidex-cli', *args], root, env)
             source = Path(temporary) / (triple or '') / 'release'
             image = validate_release(source, root, env)
             runner(['/usr/bin/hdiutil', 'verify', str(image)], root, env)
