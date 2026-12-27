@@ -9,9 +9,14 @@ try{
  await p.goto(url,{waitUntil:'domcontentloaded'})
  await p.waitForFunction(()=>document.querySelector('video').readyState>=1)
  console.log(url,await p.title(),await p.locator('video').evaluate(v=>[v.duration,v.videoWidth]))
+ for(const [width,height] of [[390,844],[1280,720]]){
+  await p.setViewportSize({width,height})
+  assert.deepEqual(await p.locator("video").boundingBox(),{x:0,y:0,width,height})
+ }
  await p.locator('video').evaluate(async v=>{v.muted=true;await v.play();v.currentTime=22.6})
  await p.waitForFunction(()=>{let v=document.querySelector('video');return !v.seeking&&v.currentTime>22.8&&v.readyState>=2})
  console.log('Playback and seek passed')
+ assert.equal(await p.locator("a").evaluate(a=>getComputedStyle(a).opacity),"0")
  const link=new URL(await p.locator('a').getAttribute('href'),url)
  const partial=await fetch(link,{headers:{Range:'bytes=0-1'}})
  console.log('Range',partial.status,partial.headers.get('content-range'))

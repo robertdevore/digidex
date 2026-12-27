@@ -1,4 +1,4 @@
-import fs from 'node:fs'
+import {voice} from './pace.mjs'
 import {execFileSync} from 'node:child_process'
 const timeline=[
  // Source, in point, frame count, exposure
@@ -9,11 +9,6 @@ const timeline=[
  ['dossier',0,144],
  [4079,3,36,-.07],[151,6,48,.09],[4832,1,36,-.02],[43941,2,54,.085],[4813,7,42,-.065],['end',0,96]
 ]
-const clock=s=>new Date(1000*s).toISOString().slice(11,23).replace('.',',')
-const cues=JSON.parse(fs.readFileSync('script.json','utf8'))
-cues.splice(0,1,{start:.6,end:2.85,text:'Last night, my biggest competitor'},{start:2.85,end:5.2,text:'took my best client to dinner.'})
-cues.splice(8,1,{start:27.5,end:29.9,text:'Three years ago, I found her a table'},{start:29.9,end:32.7,text:'in a restaurant that was booked solid.'})
-fs.writeFileSync('build/dialogue.srt',cues.slice(0,-1).map(({start,end,text},i)=>[i+1,clock(start)+' --> '+clock(end),text.replace(/^\[.*?\] /,'')].join('\n')).join('\n\n')+'\n')
 let args=['-v','warning','-xerror','-y','-filter_complex_threads','3'],graph=[],sum=0
 timeline.forEach(([src,start,count,exp],i)=>{
  const stock=typeof src==='number'
@@ -25,9 +20,9 @@ timeline.forEach(([src,start,count,exp],i)=>{
 })
 if(sum!==1272)throw Error(String(sum))
 const n=timeline.length
-graph.push(timeline.map((_,i)=>'[s'+i+']').join('')+'concat=n='+n+':v=1:a=0,drawbox=y=0:h=94:w=iw:c=black:t=fill,drawbox=y=986:h=94:w=iw:c=black:t=fill,subtitles=build/dialogue.srt:force_style=\'FontName=Georgia,FontSize=14,MarginV=6,Outline=0,Shadow=0,PrimaryColour=&H00E6F0FA\',fade=in:d=0.45,fade=out:st=52.55:d=0.45[v]')
+graph.push(timeline.map((_,i)=>'[s'+i+']').join('')+'concat=n='+n+':v=1:a=0,fade=in:d=0.45,fade=out:st=52.55:d=0.45[v]')
 for(let file of ['lead','noir','foley','trace'])args.push('-i',file+'.wav')
-graph.push('['+n+':a]highpass=f=70,volume=22dB,acompressor=threshold=0.14:ratio=3:attack=5:release=100:makeup=1.4[vo]',
+graph.push(voice(n),
  '['+(n+1)+':a]volume=0.86[mu]',
  '['+(n+2)+':a]volume=0.40[fx]',
  '['+(n+3)+':a]adelay=21500:all=1,volume=0.55[ui]',

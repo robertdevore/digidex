@@ -25,7 +25,7 @@ in ../trailer/trace.blood. The original stills are absent from this edit.
 ## Rebuild
 
 Use a scratch copy with the numbered footage on macOS, Node 26, npm,
-Georgia, Menlo and FFmpeg with libass and libx264.
+Georgia, Menlo and FFmpeg with librubberband and libx264.
 
     shasum -a 256 -c footage.sha256
     npm ci
@@ -43,3 +43,18 @@ and camera marks again as generated IDs affect the layout.
 Run node stage.mjs to split the master into 8 MiB static parts. Extract a poster from the master at 6.4 seconds as site/public/poster.jpg. Run Wrangler in site to
 deploy the player. Save the deploy output as deploy.log in this folder and
 run node public-check.mjs to verify playback, seeking and the file hash.
+
+## Full-frame revision
+
+The 16:9 edit has no burned-in captions or letterbox masks. The browser
+uses the whole viewport and preserves the frame on other aspect ratios.
+pace.mjs shortens pauses and retimes individual lines of the original Sound
+recording at constant pitch. script.json describes the unedited recording.
+
+## Original character references
+
+Run `bash references.sh` from this directory with the adjacent second-bid
+assets available. The local ZIP contains the four original frames and shot
+directions. Use the portrait as the identity reference and the appropriate
+scene as the first frame. Check a short breakfast test for facial continuity
+before generating more clips. The current master still uses licensed footage.
