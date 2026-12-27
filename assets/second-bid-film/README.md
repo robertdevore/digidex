@@ -40,6 +40,6 @@ and camera marks again as generated IDs affect the layout.
 
 ## Share
 
-Copy Digidex.mp4 and poster.jpg into site/public. Run Wrangler in site to
+Run node stage.mjs to split the master into 8 MiB static parts. Extract a poster from the master at 6.4 seconds as site/public/poster.jpg. Run Wrangler in site to
 deploy the player. Save the deploy output as deploy.log in this folder and
 run node public-check.mjs to verify playback, seeking and the file hash.
