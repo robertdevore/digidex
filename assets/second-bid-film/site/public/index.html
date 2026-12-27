@@ -9,8 +9,8 @@ video{display:block;width:100vw;height:100vh;height:100dvh;object-fit:contain}
 a{position:fixed;right:1rem;top:1rem;background:#090909bd;color:white;font:14px system-ui;padding:.65rem 1rem;border-radius:2rem;text-decoration:none}
 body.playing a:not(:focus){opacity:0;pointer-events:none}
 </style>
-<video controls playsinline preload="metadata" poster="/poster.jpg" src="/Digidex.mp4?v=2" aria-label="Digidex — The Second Bid"></video>
-<a download="Digidex.mp4" href="/Digidex.mp4?v=2">Download MP4 ↓</a>
+<video controls playsinline preload="metadata" poster="/poster.jpg" src="/Digidex.mp4?v=eleven4" aria-label="Digidex — The Second Bid"></video>
+<a download="Digidex.mp4" href="/Digidex.mp4?v=eleven4">Download MP4 ↓</a>
 <script>
 const film=document.querySelector('video')
 for(const event of ['play','pause','ended'])film.addEventListener(event,()=>document.body.classList.toggle('playing',!film.paused&&!film.ended))

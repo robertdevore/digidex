@@ -1,4 +1,4 @@
-import {voice} from './pace.mjs'
+import {mix} from './narration.mjs'
 import {execFileSync} from 'node:child_process'
 const timeline=[
  // Source, in point, frame count, exposure
@@ -21,11 +21,7 @@ timeline.forEach(([src,start,count,exp],i)=>{
 if(sum!==1272)throw Error(String(sum))
 const n=timeline.length
 graph.push(timeline.map((_,i)=>'[s'+i+']').join('')+'concat=n='+n+':v=1:a=0,fade=in:d=0.45,fade=out:st=52.55:d=0.45[v]')
-for(let file of ['lead','noir','foley','trace'])args.push('-i',file+'.wav')
-graph.push(voice(n),
- '['+(n+1)+':a]volume=0.86[mu]',
- '['+(n+2)+':a]volume=0.40[fx]',
- '['+(n+3)+':a]adelay=21500:all=1,volume=0.55[ui]',
- '[vo][mu][fx][ui]amix=inputs=4:normalize=0:duration=first,alimiter=limit=0.89:level=0:latency=1,atrim=duration=53,afade=t=out:st=52.5:d=0.5[a]')
+for(const file of ['take-v4.mp3','noir.wav','foley.wav','trace.wav'])args.push('-i',file)
+graph.push(mix(n))
 args.push('-filter_complex',graph.join(';'),'-map','[v]','-map','[a]','-c:v','libx264','-preset','veryfast','-crf','17','-threads','4','-pix_fmt','yuv420p','-colorspace','bt709','-color_trc','bt709','-color_primaries','bt709','-r','24','-c:a','aac','-b:a','256k','-ar','48000','-movflags','+faststart','-metadata','title=Digidex — The Second Bid | Short Film','Digidex.mp4')
 execFileSync('ffmpeg',args,{stdio:'inherit'})

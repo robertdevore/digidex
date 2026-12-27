@@ -6,6 +6,7 @@ const url=fs.readFileSync('deploy.log','utf8').match(/https:\/\/digidex-second-b
 const browser=await chromium.launch({channel:'chrome',headless:true})
 try{
  const p=await browser.newPage()
+ p.setDefaultTimeout(90000)
  await p.goto(url,{waitUntil:'domcontentloaded'})
  await p.waitForFunction(()=>document.querySelector('video').readyState>=1)
  console.log(url,await p.title(),await p.locator('video').evaluate(v=>[v.duration,v.videoWidth]))

@@ -18,14 +18,14 @@ The UI sequence uses real Digidex React screens and a 33-frame mouse drag.
 Playwright connects the app to a temporary local Digidex CLI profile.
 Runtime status, benchmark checks and empty linked conversations use fixture
 responses. Camera framing, pointer and amber sweeps are editorial overlays.
-The voice, effects and original score were made separately with Sound.
+ElevenLabs Brian reads the full script using eleven_v4. Sound supplied the effects and original score.
 The additional contact sounds in trace.wav come from the Bloodshot scene
 in ../trailer/trace.blood. The original stills are absent from this edit.
 
 ## Rebuild
 
 Use a scratch copy with the numbered footage on macOS, Node 26, npm,
-Georgia, Menlo and FFmpeg with librubberband and libx264.
+Georgia, Menlo and FFmpeg with libx264.
 
     shasum -a 256 -c footage.sha256
     npm ci
@@ -48,8 +48,15 @@ run node public-check.mjs to verify playback, seeking and the file hash.
 
 The 16:9 edit has no burned-in captions or letterbox masks. The browser
 uses the whole viewport and preserves the frame on other aspect ratios.
-pace.mjs shortens pauses and retimes individual lines of the original Sound
-recording at constant pitch. script.json describes the unedited recording.
+The recorded take in take-v4.mp3 contains all 13 lines of script.json without
+the bracketed directions. narration.mjs places natural speech breaks at the
+picture cues with no time stretching. Recheck the cuts for any replacement
+take. To remix the existing picture without re-encoding it, run
+
+    mkdir -p build
+    node remix.mjs
+
+Review build/review.mp4 before replacing Digidex.mp4.
 
 ## Original character references
 
