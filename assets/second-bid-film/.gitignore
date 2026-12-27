@@ -1,0 +1,4 @@
+/node_modules/
+/build/
+/[0-9]*.mp4
+/*.log
