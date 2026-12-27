@@ -1,0 +1,22 @@
+namespace bloodshot.breakfast
+
+priv fn move_at(t: u64, at: u64, len: u64) -> f32 {
+    bloodshot.ease_window(t, bloodshot.ms(at), bloodshot.ms(len))
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        for i in 0..120 {
+            let t = i * 1000000000u64 / 24u64
+            let cup = move_at(t, 420, 1490)
+            let eyes = move_at(t, 1200, 260)
+            let look = move_at(t, 1280, 1030)
+            let nod = move_at(t, 2800, 420) - move_at(t, 3220, 690)
+            let blink = move_at(t, 930, 90) - move_at(t, 1030, 160) + move_at(t, 3010, 100) - move_at(t, 3140, 160)
+            let smile = move_at(t, 2350, 1420) - 0.12 * move_at(t, 4250, 700)
+            let release = move_at(t, 2090, 880)
+            std.sys.Stdio.eprintln("pose $cup $eyes $look $nod $blink $smile $release")
+        }
+        0u8
+    }
+}

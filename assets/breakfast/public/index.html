@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>Digidex — The Second Bid · Breakfast</title>
+<style>
+body{margin:0;background:#100b0d}video{display:block;width:100vw;height:100dvh;object-fit:contain}
+a{position:fixed;right:1rem;top:1rem;background:#150e10d0;color:#fff2da;font:14px system-ui;padding:.7em 1.15em;border-radius:2em;text-decoration:none}
+body.playing a:not(:focus){opacity:0;pointer-events:none}
+</style>
+<video loop controls playsinline preload="auto" src="/Breakfast.mp4" aria-label="The Second Bid, five-second animation test"></video>
+<a href="/Breakfast.mp4" download>Download MP4 ↓</a>
+<script>
+const v=document.querySelector('video')
+for(const event of ['play','pause'])v.addEventListener(event,()=>document.body.classList.toggle('playing',!v.paused))
+</script></html>
