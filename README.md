@@ -13,6 +13,12 @@ you promised to do next. It stores your records on your Mac.
 - Review proposed changes before they enter your records. Use briefings to see
   what needs attention.
 
+## See Digidex in action
+
+Find a contact, pick up a conversation, and see who’s connected in 31 seconds.
+
+https://github.com/user-attachments/assets/3423f200-19ae-40c2-b729-35ce01d705e2
+
 ## Install
 
 Download the DMG for your Mac from the [release page](https://github.com/robertdevore/digidex/releases/tag/v0.1.0).
