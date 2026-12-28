@@ -1,0 +1,40 @@
+/// Timeline for the Digidex product film. One row per 30 fps frame.
+namespace bloodshot.rolodex
+
+priv fn glide(t: u64, start: u64, duration: u64) -> f32 {
+    bloodshot.ease_window(t, bloodshot.ms(start), bloodshot.ms(duration))
+}
+
+priv fn fade(t: u64, start: u64, duration: u64) -> f32 {
+    bloodshot.ramp(t, bloodshot.ms(start), bloodshot.ms(duration))
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        for frame in 0..930 {
+            let t = frame * 1000000000u64 / 30u64
+            let at = if t < bloodshot.ms(4400) { 0u64 }
+                else if t < bloodshot.ms(11500) { 4400u64 }
+                else if t < bloodshot.ms(16400) { 11500u64 }
+                else if t < bloodshot.ms(21200) { 16400u64 }
+                else if t < bloodshot.ms(26900) { 21200u64 }
+                else { 26900u64 }
+            let shot = if at == 0u64 { 0u64 }
+                else if at == 4400u64 { 1u64 }
+                else if at == 11500u64 { 2u64 }
+                else if at == 16400u64 { 3u64 }
+                else if at == 21200u64 { 4u64 }
+                else { 5u64 }
+            let enter = glide(t, at, 720)
+            let card_a = glide(t, at + 160u64, 740)
+            let card_b = glide(t, at + 300u64, 760)
+            let card_c = glide(t, at + 440u64, 780)
+            let camera = glide(t, at + 550u64, 3100)
+            let focus = glide(t, at + 1710u64, 740)
+            let route = glide(t, at + 1150u64, 1950)
+            let show = fade(t, at, 240)
+            std.sys.Stdio.eprintln("motion $frame $shot $enter $card_a $card_b $card_c $camera $focus $route $show")
+        }
+        0u8
+    }
+}

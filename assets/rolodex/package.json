@@ -1,0 +1,14 @@
+{
+  "name": "digidex-rolodex-film",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "capture": "node capture.mjs",
+    "stills": "node render.mjs --stills",
+    "render": "node render.mjs"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "1.2.1",
+    "playwright-core": "1.66.1"
+  }
+}
